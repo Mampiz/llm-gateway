@@ -4,7 +4,7 @@
 
 ```bash
 helm install gw ./deploy/helm/llm-gateway \
-  --set secrets.gatewayApiKeys="alice:$(go run ../cmd/gateway -genkey)" \
+  --set secrets.gatewayApiKeys="alice:$(go run ./cmd/gateway -genkey)" \
   --set secrets.openaiApiKey="sk-..." \
   --set config.provider=openai
 ```
