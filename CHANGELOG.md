@@ -4,6 +4,20 @@ Notable changes to llm-gateway. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] 2026-12-07
+
+### Fixed
+
+- The caller that actually made the upstream call in a `singleflight` group was
+  counted as a cache hit. Only the callers that shared its answer are now.
+
+### Changed
+
+- The image is built with Go 1.27.
+- Verification scripts print in English, matching the rest of the repository.
+- The README was rewritten for users, with terminal recordings.
+- CI validates the rendered chart with `kubeconform` instead of a live cluster.
+
 ## [1.0.0] 2026-09-01
 
 The first release with every capability in place and verified end to end.
@@ -53,10 +67,6 @@ Found by auditing every package, each with the test that reproduces it:
   pipe killed `printf` with SIGPIPE, and `set -o pipefail` promoted that to the
   pipeline's status.
 
-### Changed
-
-- Verification scripts print in English, matching the rest of the repository.
-
 ### Security
 
 - Client keys are never stored or logged in plaintext, and a rejected key is
@@ -67,4 +77,5 @@ Found by auditing every package, each with the test that reproduces it:
 - The container is built from `scratch` and runs unprivileged with a read-only
   root filesystem.
 
+[1.0.1]: https://github.com/Mampiz/llm-gateway/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Mampiz/llm-gateway/releases/tag/v1.0.0

@@ -11,7 +11,7 @@ curl -s localhost:8080/healthz | jq
 ```json
 {
   "status": "ok",
-  "version": "v1.0.0",
+  "version": "v1.0.1",
   "providers": ["anthropic", "mock", "openai"],
   "circuits": { "openai": "closed", "anthropic": "closed" }
 }
