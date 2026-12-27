@@ -4,24 +4,24 @@
 # Deliberately not persistent: both are caches. Losing the bucket state means
 # every caller briefly gets a full allowance, and losing the cache means paying
 # for a few answers again. Neither is worth a volume.
+#
+# The Deployment is not called "-redis" like its Service: up to chart 1.0.1 that
+# name had another selector, and a selector cannot change in place.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "llm-gateway.fullname" . }}-redis
+  name: {{ include "llm-gateway.fullname" . }}-redis-cache
   labels:
-    {{- include "llm-gateway.labels" . | nindent 4 }}
-    app.kubernetes.io/component: redis
+    {{- include "llm-gateway.redisLabels" . | nindent 4 }}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      {{- include "llm-gateway.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: redis
+      {{- include "llm-gateway.redisSelectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "llm-gateway.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: redis
+        {{- include "llm-gateway.redisSelectorLabels" . | nindent 8 }}
     spec:
       securityContext:
         runAsNonRoot: true
@@ -72,14 +72,12 @@ kind: Service
 metadata:
   name: {{ include "llm-gateway.fullname" . }}-redis
   labels:
-    {{- include "llm-gateway.labels" . | nindent 4 }}
-    app.kubernetes.io/component: redis
+    {{- include "llm-gateway.redisLabels" . | nindent 4 }}
 spec:
   ports:
     - name: redis
       port: 6379
       targetPort: redis
   selector:
-    {{- include "llm-gateway.selectorLabels" . | nindent 4 }}
-    app.kubernetes.io/component: redis
+    {{- include "llm-gateway.redisSelectorLabels" . | nindent 4 }}
 {{- end }}

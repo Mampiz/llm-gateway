@@ -99,6 +99,9 @@ chart:
 	helm lint deploy/helm/llm-gateway
 	helm template gw deploy/helm/llm-gateway --set secrets.gatewayApiKeys="local:gw_local" \
 		| kubeconform -strict -summary
+	helm template gw deploy/helm/llm-gateway --set secrets.gatewayApiKeys="local:gw_local" \
+		--set autoscaling.enabled=true --set serviceMonitor.enabled=true \
+		| python3 scripts/check-chart-selectors.py
 
 ## bootstrap: take a fresh clone to a verified, running gateway
 bootstrap:

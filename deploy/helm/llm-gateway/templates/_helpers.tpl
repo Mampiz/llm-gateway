@@ -23,6 +23,22 @@ app.kubernetes.io/name: {{ include "llm-gateway.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{/* Redis has a name of its own. With the gateway's name, every selector above
+     would match its pod too: the Service, the disruption budget and the
+     autoscaler would count it as a gateway replica. */}}
+{{- define "llm-gateway.redisSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "llm-gateway.name" . | trunc 57 | trimSuffix "-" }}-redis
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: redis
+{{- end -}}
+
+{{- define "llm-gateway.redisLabels" -}}
+{{ include "llm-gateway.redisSelectorLabels" . }}
+app.kubernetes.io/part-of: {{ include "llm-gateway.name" . }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+{{- end -}}
+
 {{- define "llm-gateway.secretName" -}}
 {{- if .Values.secrets.existingSecret -}}
 {{- .Values.secrets.existingSecret -}}

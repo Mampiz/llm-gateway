@@ -4,6 +4,25 @@ Notable changes to llm-gateway. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Chart 1.0.2. The gateway image does not change.
+
+### Fixed
+
+- The bundled Redis carried the labels the chart selects the gateway by. The
+  PodDisruptionBudget counted it as a gateway replica, so a node drain could
+  evict every gateway pod at once. The autoscaler averaged its CPU with the
+  gateway's, and `kubectl port-forward` to the Service could land on it.
+
+### Upgrading
+
+- `helm upgrade` is enough. The gateway's own selector is unchanged, so its
+  Deployment stays and does a rolling update, as on any chart upgrade.
+- Redis is replaced by a new Deployment, now called `<fullname>-redis-cache`,
+  and starts empty: rate limits reset and cached answers are paid for once more.
+  Its Service keeps its name.
+
 ## [1.0.1] 2026-12-07
 
 ### Fixed

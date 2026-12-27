@@ -53,6 +53,14 @@ jobs:
             --set redis.url=redis://external:6379/0 \
             | kubeconform -strict -summary -ignore-missing-schemas
 
+      - name: No selector matches another component
+        run: |
+          helm template gw deploy/helm/llm-gateway \
+            --set secrets.gatewayApiKeys="ci:gw_ci" \
+            --set autoscaling.enabled=true \
+            --set serviceMonitor.enabled=true \
+            | python3 scripts/check-chart-selectors.py
+
       - name: Alerting rules and dashboard parse
         run: |
           python3 -c "import yaml,sys;yaml.safe_load(open('deploy/prometheus-rules.yaml'))"
