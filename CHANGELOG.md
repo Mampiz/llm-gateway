@@ -14,6 +14,8 @@ Chart 1.0.2. The gateway image does not change.
   PodDisruptionBudget counted it as a gateway replica, so a node drain could
   evict every gateway pod at once. The autoscaler averaged its CPU with the
   gateway's, and `kubectl port-forward` to the Service could land on it.
+- The Grafana dashboard showed "No data" where a gateway with no errors should
+  show an error rate of zero.
 
 ### Upgrading
 

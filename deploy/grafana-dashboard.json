@@ -75,7 +75,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(llmgw_requests_total{outcome=~\"upstream_error|error\"}[5m])) / clamp_min(sum(rate(llmgw_requests_total[5m])), 0.001)",
+          "expr": "(sum(rate(llmgw_requests_total{outcome=~\"upstream_error|error\"}[5m])) or vector(0)) / clamp_min(sum(rate(llmgw_requests_total[5m])), 0.001)",
           "legendFormat": "error rate",
           "refId": "A",
           "datasource": {
@@ -409,6 +409,7 @@
       },
       "fieldConfig": {
         "defaults": {
+          "noValue": "No upstream errors in this period",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
