@@ -1,6 +1,6 @@
 module github.com/Mampiz/llm-gateway
 
-go 1.26.5
+go 1.26.12
 
 require (
 	github.com/prometheus/client_golang v1.24.1

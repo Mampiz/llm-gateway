@@ -6,7 +6,10 @@ Notable changes to llm-gateway. Format follows
 
 ## [Unreleased]
 
-Chart 1.0.2. The gateway image does not change.
+### Security
+
+- Built with Go 1.26.12 or newer, to pick up CVE fixes in the standard library,
+  including CVE-2026-97044 (denial of service).
 
 ### Fixed
 
