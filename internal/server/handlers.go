@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mampiz/llm-gateway/internal/policy"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 )
 
@@ -64,6 +66,16 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if team := s.teamOf(r); team != nil {
+		if !team.Allows(req.Model) {
+			s.metrics.Refused(team.Name, "model")
+			writeError(w, http.StatusForbidden, "permission_error",
+				fmt.Sprintf("team %q may not use the model %q", team.Name, req.Model))
+			return
+		}
+		r = r.WithContext(provider.WithModelFilter(r.Context(), team.Allows))
+	}
+
 	if req.Stream {
 		s.streamChatCompletions(w, r, req)
 		return
@@ -111,6 +123,20 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	s.metrics.CircuitStates(s.router.Breakers())
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// teamOf returns the team of the caller, or nil when there is no policy.
+func (s *Server) teamOf(r *http.Request) *policy.Team {
+	if s.policy == nil {
+		return nil
+	}
+	team, ok := s.policy.TeamOf(CallerFrom(r.Context()))
+	if !ok {
+		// Loading the policy checks that every key has a team. If that ever
+		// stops being true, the answer is no.
+		return &policy.Team{Name: "none"}
+	}
+	return team
 }
 
 // readBody reads the (already capped) request body and reports an empty one as

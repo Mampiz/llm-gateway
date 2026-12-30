@@ -24,6 +24,11 @@ const (
 // cacheKeyFor digests the request, scoping the entry when configured to.
 func (s *Server) cacheKeyFor(r *http.Request, req provider.ChatRequest) string {
 	scope := ""
+	if team := s.teamOf(r); team != nil {
+		// Never shared between teams. A fallback may have written the answer
+		// with a model that only one of them is allowed to use.
+		scope = "team:" + team.Name
+	}
 	if s.cacheScope == "caller" {
 		scope = CallerFrom(r.Context())
 	}

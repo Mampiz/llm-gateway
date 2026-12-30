@@ -20,6 +20,7 @@ import (
 	"github.com/Mampiz/llm-gateway/internal/cache"
 	"github.com/Mampiz/llm-gateway/internal/config"
 	"github.com/Mampiz/llm-gateway/internal/metrics"
+	"github.com/Mampiz/llm-gateway/internal/policy"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 	"github.com/Mampiz/llm-gateway/internal/provider/anthropic"
 	"github.com/Mampiz/llm-gateway/internal/provider/mock"
@@ -74,14 +75,23 @@ func run() error {
 	}
 
 	var keys auth.Store
+	var rules *policy.Policy
 	if cfg.AuthDisabled {
 		logger.Warn("client authentication is DISABLED: anyone who can reach this port can spend the budget")
 	} else {
-		keys, err = auth.NewStaticStore(cfg.APIKeys)
+		store, err := auth.NewStaticStore(cfg.APIKeys)
 		if err != nil {
 			return fmt.Errorf("loading API keys: %w", err)
 		}
+		keys = store
 		logger.Info("client authentication enabled", "keys", keys.Len())
+
+		if cfg.PolicyFile != "" {
+			if rules, err = policy.Load(cfg.PolicyFile, store.Names()); err != nil {
+				return fmt.Errorf("loading the policy: %w", err)
+			}
+			logger.Info("policy enabled", "teams", len(rules.Teams))
+		}
 	}
 
 	limiter, err := buildLimiter(ctxStartup, cfg, logger)
@@ -120,6 +130,7 @@ func run() error {
 
 	gw := server.New(reg, logger, cfg.RequestTimeout, version).
 		WithAuth(keys).
+		WithPolicy(rules).
 		WithCache(responses, cfg.CacheTTL, cfg.CacheScope).
 		WithMetrics(m, metricsHandler).
 		WithRateLimiter(limiter).

@@ -150,17 +150,30 @@ func (r *Router) Breakers() map[string]string {
 	return out
 }
 
+type filterKey struct{}
+
+// WithModelFilter limits the models that a request may fall back to. The rules
+// that apply to the model a caller asks for must also hold for the one that
+// ends up answering.
+func WithModelFilter(ctx context.Context, allows func(model string) bool) context.Context {
+	return context.WithValue(ctx, filterKey{}, allows)
+}
+
 // attemptsFor resolves the requested model and its fallbacks into providers.
 // Unresolvable fallbacks are skipped rather than fatal: a chain that names a
 // model this deployment does not serve should degrade, not break.
-func (r *Router) attemptsFor(model string) ([]Attempt, error) {
+func (r *Router) attemptsFor(ctx context.Context, model string) ([]Attempt, error) {
 	p, err := r.reg.For(model)
 	if err != nil {
 		return nil, err
 	}
 
 	attempts := []Attempt{{Provider: p, Model: model}}
+	allows, limited := ctx.Value(filterKey{}).(func(string) bool)
 	for _, alt := range r.fallbacks[model] {
+		if limited && !allows(alt) {
+			continue
+		}
 		if altProvider, err := r.reg.For(alt); err == nil {
 			attempts = append(attempts, Attempt{Provider: altProvider, Model: alt})
 		}
@@ -183,7 +196,7 @@ var ErrAllProvidersFailed = errors.New("every provider failed")
 func do[T any](ctx context.Context, r *Router, req ChatRequest, fn func(context.Context, Provider, ChatRequest) (T, error)) (T, string, error) {
 	var zero T
 
-	attempts, err := r.attemptsFor(req.Model)
+	attempts, err := r.attemptsFor(ctx, req.Model)
 	if err != nil {
 		return zero, "", err
 	}

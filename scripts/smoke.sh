@@ -272,6 +272,35 @@ icontains "X-RateLimit-Remaining header" "x-ratelimit-remaining" -D - -o /dev/nu
 kill "$RL_PID" 2>/dev/null; wait "$RL_PID" 2>/dev/null
 
 echo
+echo "== teams =="
+TM_PORT=$((GW_PORT + 3))
+POLICY=$(mktemp)
+cat > "$POLICY" <<'YAML'
+teams:
+  payments: {keys: [alice], models: ["mock-*"]}
+  research: {keys: [bob], models: ["*"]}
+YAML
+GATEWAY_ADDR=":${TM_PORT}" \
+GATEWAY_LOG_LEVEL=error \
+GATEWAY_API_KEYS="alice:gw_alicesmokekey,bob:gw_bobsmokekey" \
+GATEWAY_POLICY_FILE="$POLICY" \
+OPENAI_API_KEY=sk-smoke \
+OPENAI_BASE_URL="http://127.0.0.1:${FAKE_PORT}/v1" \
+  ./bin/gateway > /tmp/smoke-tm.log 2>&1 &
+TM_PID=$!
+TM="http://127.0.0.1:${TM_PORT}"
+for _ in $(seq 40); do curl -sf "${TM}/healthz" >/dev/null 2>&1 && break; sleep 0.25; done
+ALICE=(-H "Authorization: Bearer gw_alicesmokekey" -H "Content-Type: application/json")
+BOB=(-H "Authorization: Bearer gw_bobsmokekey" -H "Content-Type: application/json")
+GPT_REQ='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}'
+check "a model of the team -> 200"      200 "${ALICE[@]}" -d "$MOCK_REQ" "${TM}/v1/chat/completions"
+check "a model of another team -> 403"  403 "${ALICE[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
+check "the other team -> 200"           200 "${BOB[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
+contains "the refusal is counted" 'llmgw_policy_refusals_total{reason="model",team="payments"} 1' "${TM}/metrics"
+kill "$TM_PID" 2>/dev/null; wait "$TM_PID" 2>/dev/null
+rm -f "$POLICY"
+
+echo
 if [ "$fail" -eq 0 ]; then
   echo "$(green "ALL GOOD")  ${pass} checks"
 else

@@ -15,6 +15,7 @@ import (
 	"github.com/Mampiz/llm-gateway/internal/auth"
 	"github.com/Mampiz/llm-gateway/internal/cache"
 	"github.com/Mampiz/llm-gateway/internal/metrics"
+	"github.com/Mampiz/llm-gateway/internal/policy"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 	"github.com/Mampiz/llm-gateway/internal/ratelimit"
 )
@@ -30,6 +31,10 @@ type Server struct {
 	// keys authenticates clients. A nil store means authentication is
 	// disabled, which config only allows when asked for explicitly.
 	keys auth.Store
+
+	// policy says what each team may do. Nil means that every key may use
+	// every model.
+	policy *policy.Policy
 
 	// router resolves a model to the ordered providers that may serve it and
 	// owns the retry policy and the circuit breakers.
@@ -99,6 +104,13 @@ func New(reg *provider.Registry, logger *slog.Logger, requestTimeout time.Durati
 // leaves the gateway unauthenticated.
 func (s *Server) WithAuth(keys auth.Store) *Server {
 	s.keys = keys
+	return s
+}
+
+// WithPolicy attaches the rules of each team. Passing nil leaves every key free
+// to use every model.
+func (s *Server) WithPolicy(p *policy.Policy) *Server {
+	s.policy = p
 	return s
 }
 

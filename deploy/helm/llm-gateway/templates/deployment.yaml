@@ -17,6 +17,9 @@ spec:
         # Roll the pods when configuration changes, which a ConfigMap update
         # alone would not do.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if .Values.policy }}
+        checksum/policy: {{ .Values.policy | toYaml | sha256sum }}
+        {{- end }}
       labels:
         {{- include "llm-gateway.selectorLabels" . | nindent 8 }}
     spec:
@@ -67,6 +70,18 @@ spec:
             periodSeconds: 2
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.policy }}
+          volumeMounts:
+            - name: policy
+              mountPath: /etc/llm-gateway
+              readOnly: true
+          {{- end }}
+      {{- if .Values.policy }}
+      volumes:
+        - name: policy
+          configMap:
+            name: {{ include "llm-gateway.fullname" . }}-policy
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -50,6 +50,16 @@ config:
     threshold: 5
     cooldown: 30s
 
+# What each team may do. Every key of gatewayApiKeys needs a team here. Empty
+# means that every key may use every model. For example:
+#
+#   policy:
+#     teams:
+#       payments:
+#         keys: [alice, ci]
+#         models: ["claude-*", gpt-4o-mini]
+policy: {}
+
 # Redis backs the rate limiter and the cache. Without it both are per instance,
 # which means N replicas allow N times the intended rate.
 redis:

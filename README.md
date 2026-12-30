@@ -97,7 +97,7 @@ git clone https://github.com/Mampiz/llm-gateway.git && cd llm-gateway
 </p>
 
 Go and nothing else. No API key, no vendor network access, no database. It
-builds, runs both test suites, drives the real binary through 54 checks against
+builds, runs both test suites, drives the real binary through 58 checks against
 a fake upstream, and prints a working API key.
 
 ## What it does
@@ -186,6 +186,29 @@ Denials carry `Retry-After` and `X-RateLimit-*`. A limiter outage fails open:
 briefly over-serving is a smaller failure than refusing everything because a
 side channel is down.
 
+### Gives each team its own rules
+
+`GATEWAY_POLICY_FILE` points to a file that says which keys belong to which team,
+and which models that team may use:
+
+```yaml
+teams:
+  payments:
+    keys: [alice, ci]
+    models: ["claude-*", gpt-4o-mini]
+  research:
+    keys: [bob]
+    models: ["*"]
+```
+
+Anything else gets a 403 that names the team and the model. The rule also holds
+where it is easy to forget: a fallback skips the models that the team may not
+use, and teams never share a cached answer.
+
+The file has the names of the keys and no secrets, so it can live in Git and a
+new permission is a pull request. The gateway does not start with a key that has
+no team, a team with a key that does not exist, or a misspelled field.
+
 ### Caches, and collapses duplicates
 
 Off by default. `GATEWAY_CACHE_TTL` turns it on, and hits come back with
@@ -241,6 +264,7 @@ them all with comments.
 | `GATEWAY_ADDR` | `:8080` | listen address |
 | `GATEWAY_API_KEYS` | none | `name:secret` pairs, comma separated |
 | `GATEWAY_AUTH_DISABLED` | `false` | explicit opt-out, local development only |
+| `GATEWAY_POLICY_FILE` | none | what each team may do; without it, every key may use every model |
 | `GATEWAY_PROVIDER` | `mock` | fallback for models matching no prefix |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | none | enables that provider |
 | `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | vendor default | point at a compatible endpoint |
@@ -326,6 +350,7 @@ that code exists.
 cmd/gateway         entrypoint: config, wiring, graceful shutdown
 cmd/fakeupstream    offline stand-in for both vendor APIs, SSE included
 internal/auth       gateway API keys, stored as digests
+internal/policy     what each team may do
 internal/ratelimit  token bucket, in-process and Redis-backed
 internal/cache      response cache, in-process and Redis-backed
 internal/metrics    Prometheus collectors

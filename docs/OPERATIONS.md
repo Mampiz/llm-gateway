@@ -121,6 +121,9 @@ moving the caller across, then removing the old:
 go run ./cmd/gateway -genkey
 ```
 
+With a policy file, the new key also needs a team, or the gateway does not start.
+Changing the file needs a restart; the chart does it by itself.
+
 Vendor keys never reach clients and clients never send them. A leaked client key
 costs one revocation; a leaked vendor key costs a rotation and whatever was
 spent in between.

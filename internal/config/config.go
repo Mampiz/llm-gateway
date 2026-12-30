@@ -67,6 +67,10 @@ type Config struct {
 	// asked for explicitly: an unauthenticated gateway is never the default.
 	AuthDisabled bool
 
+	// PolicyFile holds what each team may do. Empty means that every key may
+	// use every model.
+	PolicyFile string
+
 	// RateLimitRPS is the sustained per-caller allowance in requests per
 	// second. Zero or less disables rate limiting entirely.
 	RateLimitRPS float64
@@ -140,6 +144,7 @@ func Load() (*Config, error) {
 
 		APIKeys:      env("GATEWAY_API_KEYS", ""),
 		AuthDisabled: envBool("GATEWAY_AUTH_DISABLED", false),
+		PolicyFile:   env("GATEWAY_POLICY_FILE", ""),
 
 		RateLimitRPS:   envFloat("GATEWAY_RATE_LIMIT_RPS", 10),
 		RateLimitBurst: envInt("GATEWAY_RATE_LIMIT_BURST", 20),
@@ -204,6 +209,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("GATEWAY_RETRY_BASE_DELAY must not be negative, got %v", cfg.RetryBaseDelay)
 	}
 
+	if cfg.AuthDisabled && cfg.PolicyFile != "" {
+		return nil, fmt.Errorf("GATEWAY_POLICY_FILE needs authentication: without it nobody belongs to a team")
+	}
 	if !cfg.AuthDisabled && strings.TrimSpace(cfg.APIKeys) == "" {
 		return nil, fmt.Errorf("GATEWAY_API_KEYS is empty: set it, or set GATEWAY_AUTH_DISABLED=true to run without authentication")
 	}

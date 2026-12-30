@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -100,6 +101,16 @@ func (s *StaticStore) Lookup(secret string) (Key, bool) {
 		}
 	}
 	return Key{}, false
+}
+
+// Names returns the name of every key, once each and in order.
+func (s *StaticStore) Names() []string {
+	names := make([]string, 0, len(s.byDigest))
+	for _, key := range s.byDigest {
+		names = append(names, key.Name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // Len implements Store.
