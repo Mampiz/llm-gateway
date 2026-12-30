@@ -41,11 +41,35 @@ mirroring the OpenAI one. Phase 3 is now complete: both vendors stream.
 - **A mid-stream `error` event becomes `Stream.Err`.** The vendor reports late
   failures inside a 200 response; surfacing them any other way would let a
   broken answer look finished.
-- **Non-text deltas are dropped.** `input_json_delta` and friends belong to
-  tool use, which the canonical schema does not model yet.
+- **Deltas that are neither text nor tool calls are dropped.** Reasoning does not
+  belong in the answer.
 - **Extracted `mapStopReason`** out of `fromAnthropic` so the buffered and the
   streaming paths share one mapping table instead of two copies that could
   drift. Behaviour unchanged; the existing tests cover it.
+
+### Tool calls
+
+The canonical schema now models tools, tool calls and tool results, so an agent
+can work through the gateway with either vendor.
+
+**Decisions**
+
+- **All the results of a turn go in one message to Anthropic.** The canonical
+  schema has one message per result. Sent apart, they tell the model that calls
+  come one at a time.
+- **The assistant turn goes back exactly as Anthropic wrote it**, in
+  `provider_content`. Its reasoning blocks are signed, and the API refuses a turn
+  where some are missing or out of order. The canonical fields cannot express
+  them, so rebuilding the turn from those would lose the reasoning. The rejected
+  alternative, keeping the turns in the gateway, would have given it state to
+  share between replicas.
+- **OpenAI never receives `provider_content`.** It rejects unknown fields, and a
+  conversation can reach it halfway through a failover.
+- **While streaming, `provider_content` is not sent.** The calls arrive, and the
+  turn is rebuilt from them without its reasoning. An agent that needs it should
+  not stream.
+- **`Cache-Control: no-store` skips the cache.** An evaluation asks the same
+  question many times to see how the answers vary.
 
 ### Gateway API keys and authentication
 

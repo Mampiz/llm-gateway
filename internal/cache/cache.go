@@ -50,6 +50,8 @@ func Key(scope string, req provider.ChatRequest) string {
 		Messages    []provider.Message `json:"messages"`
 		Temperature *float64           `json:"temperature,omitempty"`
 		MaxTokens   *int               `json:"max_tokens,omitempty"`
+		Tools       []provider.Tool    `json:"tools,omitempty"`
+		ToolChoice  json.RawMessage    `json:"tool_choice,omitempty"`
 		Extra       map[string]any     `json:"extra,omitempty"`
 	}{
 		Scope:       scope,
@@ -57,6 +59,8 @@ func Key(scope string, req provider.ChatRequest) string {
 		Messages:    req.Messages,
 		Temperature: req.Temperature,
 		MaxTokens:   req.MaxTokens,
+		Tools:       req.Tools,
+		ToolChoice:  req.ToolChoice,
 		Extra:       req.Extra,
 	}
 

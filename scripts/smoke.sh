@@ -124,7 +124,7 @@ fi
 
 CT=(-H 'Content-Type: application/json' -H "Authorization: Bearer ${GW_KEY}")
 OPENAI_REQ='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hello"}]}'
-CLAUDE_REQ='{"model":"claude-sonnet-5","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hello"},{"role":"system","content":"en espanol"}]}'
+CLAUDE_REQ='{"model":"claude-sonnet-5","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hello"},{"role":"system","content":"in English"}]}'
 MOCK_REQ='{"model":"mock-1","messages":[{"role":"user","content":"hello"}]}'
 
 echo
@@ -145,6 +145,21 @@ echo "== Anthropic translation =="
 absent   "thinking blocks filtered out"   "MUST NOT REACH" "${CT[@]}" -d "$CLAUDE_REQ" "${GW}/v1/chat/completions"
 contains "translated back to OpenAI shape"     '"object":"chat.completion"' "${CT[@]}" -d "$CLAUDE_REQ" "${GW}/v1/chat/completions"
 contains "usage remapped and totalled"     '"total_tokens":16' "${CT[@]}" -d "$CLAUDE_REQ" "${GW}/v1/chat/completions"
+
+echo
+echo "== tool calls =="
+TOOLS='"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]'
+ASK='{"role":"user","content":"weather?"}'
+CALL='{"id":"toolu_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Barcelona\"}"}}'
+WROTE='[{"type":"thinking","thinking":"","signature":"signed-by-the-vendor"},{"type":"tool_use","id":"toolu_1","name":"get_weather","input":{"city":"Barcelona"}}]'
+TURN='{"role":"assistant","content":"","tool_calls":['"$CALL"'],"provider_content":'"$WROTE"'}'
+RESULT='{"role":"tool","tool_call_id":"toolu_1","content":"22 degrees"}'
+for model in gpt-4o-mini claude-sonnet-5; do
+  contains "${model}: asks for the tool"  '"finish_reason":"tool_calls"' "${CT[@]}" -d '{"model":"'"$model"'","messages":['"$ASK"'],'"$TOOLS"'}' "${GW}/v1/chat/completions"
+  # The same history for both, as after a failover from Anthropic to OpenAI.
+  contains "${model}: reads the result"   'read the result' "${CT[@]}" -d '{"model":"'"$model"'","messages":['"$ASK,$TURN,$RESULT"'],'"$TOOLS"'}' "${GW}/v1/chat/completions"
+done
+contains "the vendor's own turn reaches the caller" 'signed-by-the-vendor' "${CT[@]}" -d '{"model":"claude-sonnet-5","messages":['"$ASK"'],'"$TOOLS"'}' "${GW}/v1/chat/completions"
 
 echo
 echo "== authentication =="
@@ -183,11 +198,11 @@ FAKE_PID=$!
 sleep 1
 # A distinct body per check: the cache would otherwise serve the answer from
 # the healthy run above and these would never reach the upstream at all.
-check    "upstream 429 propagates"  429 "${CT[@]}" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"error 429 unico"}]}' "${GW}/v1/chat/completions"
-contains "vendor message preserved" "told to fail" "${CT[@]}" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"error mensaje unico"}]}' "${GW}/v1/chat/completions"
+check    "upstream 429 propagates"  429 "${CT[@]}" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"a question for the 429"}]}' "${GW}/v1/chat/completions"
+contains "vendor message preserved" "told to fail" "${CT[@]}" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"a question for the error message"}]}' "${GW}/v1/chat/completions"
 
 kill "$FAKE_PID" 2>/dev/null; wait "$FAKE_PID" 2>/dev/null
-check "upstream down -> 502"           502 "${CT[@]}" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"upstream caido unico"}]}' "${GW}/v1/chat/completions"
+check "upstream down -> 502"           502 "${CT[@]}" -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"a question for the dead upstream"}]}' "${GW}/v1/chat/completions"
 contains "healthz exposes the circuits"  "circuits" "${GW}/healthz"
 
 echo

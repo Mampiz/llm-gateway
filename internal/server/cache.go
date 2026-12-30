@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/Mampiz/llm-gateway/internal/cache"
 	"github.com/Mampiz/llm-gateway/internal/provider"
@@ -29,6 +30,13 @@ func (s *Server) cacheKeyFor(r *http.Request, req provider.ChatRequest) string {
 	return cache.Key(scope, req)
 }
 
+// wantsFreshAnswer reports whether the caller asked not to use the cache. An
+// evaluation asks the same question many times to see how the answers vary, and
+// a cache would give it the first one every time.
+func wantsFreshAnswer(r *http.Request) bool {
+	return strings.Contains(strings.ToLower(r.Header.Get("Cache-Control")), "no-store")
+}
+
 // cachedChat serves a completion through the cache.
 //
 // Two things happen here that a plain lookup would not do. Identical
@@ -39,7 +47,7 @@ func (s *Server) cacheKeyFor(r *http.Request, req provider.ChatRequest) string {
 func (s *Server) cachedChat(ctx context.Context, r *http.Request, req provider.ChatRequest) (*provider.ChatResponse, string, bool, error) {
 	requestID := RequestIDFrom(ctx)
 
-	if s.cache == nil || s.cacheTTL <= 0 {
+	if s.cache == nil || s.cacheTTL <= 0 || wantsFreshAnswer(r) {
 		resp, served, err := s.router.Chat(ctx, req)
 		return resp, served, false, err
 	}

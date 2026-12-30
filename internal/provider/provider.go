@@ -10,6 +10,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,46 @@ import (
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+
+	// ToolCalls is what the model asks to run, on assistant turns.
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	// ToolCallID says which call a turn with the role "tool" answers.
+	ToolCallID string `json:"tool_call_id,omitempty"`
+
+	// ProviderContent is the assistant turn exactly as the vendor wrote it. The
+	// caller sends the message back untouched and the same vendor gets its own
+	// words, reasoning blocks included, in their order. Other vendors never see
+	// it. It is not part of the OpenAI format.
+	ProviderContent json.RawMessage `json:"provider_content,omitempty"`
+}
+
+// ToolCall is one function the model wants the caller to run.
+type ToolCall struct {
+	ID       string       `json:"id"`
+	Type     string       `json:"type"`
+	Function FunctionCall `json:"function"`
+}
+
+// FunctionCall carries the arguments as text because that is how models write
+// them: usually JSON, and never guaranteed to be.
+type FunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+// Tool is a function the model may ask for.
+type Tool struct {
+	Type     string         `json:"type"`
+	Function ToolDefinition `json:"function"`
+}
+
+// ToolDefinition describes a function. Parameters is a JSON Schema, which the
+// gateway forwards without looking inside.
+type ToolDefinition struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+	Strict      *bool           `json:"strict,omitempty"`
 }
 
 // ChatRequest is the body a client POSTs to /v1/chat/completions.
@@ -32,6 +73,11 @@ type ChatRequest struct {
 	Temperature *float64  `json:"temperature,omitempty"`
 	MaxTokens   *int      `json:"max_tokens,omitempty"`
 	Stream      bool      `json:"stream,omitempty"`
+
+	Tools []Tool `json:"tools,omitempty"`
+	// ToolChoice is a word or an object, so it stays raw until a provider that
+	// needs to understand it does.
+	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
 
 	// Extra carries request fields the gateway does not model itself, so that
 	// vendor-specific parameters survive the trip instead of being silently
@@ -80,6 +126,9 @@ type Chunk struct {
 	// Content is the text delta. Empty on lifecycle-only chunks.
 	Content string
 
+	// ToolCalls are fragments of the calls the model is writing.
+	ToolCalls []ToolCallDelta
+
 	// FinishReason is set on the chunk that closes the completion, in the
 	// canonical vocabulary: stop, length, tool_calls.
 	FinishReason string
@@ -88,6 +137,22 @@ type Chunk struct {
 	// once at the very end, and some not at all while streaming, so a nil here
 	// means "not reported", not "zero".
 	Usage *Usage
+}
+
+// ToolCallDelta is a fragment of a tool call. The first one of each call brings
+// the id and the name, and the rest only more text for the arguments. Index
+// tells the calls apart when the model makes several.
+type ToolCallDelta struct {
+	Index    int               `json:"index"`
+	ID       string            `json:"id,omitempty"`
+	Type     string            `json:"type,omitempty"`
+	Function FunctionCallDelta `json:"function"`
+}
+
+// FunctionCallDelta is the function part of a ToolCallDelta.
+type FunctionCallDelta struct {
+	Name      string `json:"name,omitempty"`
+	Arguments string `json:"arguments"`
 }
 
 // Stream is a forward-only cursor over a streamed completion.

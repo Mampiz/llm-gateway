@@ -74,6 +74,8 @@ The dialects disagree on almost everything that matters:
 | System prompt | a message in the list | a top-level field |
 | `max_tokens` | optional | **required** |
 | Response content | a string | an array of typed blocks |
+| Tool results | one message each, with the role `tool` | blocks inside one user message |
+| Reasoning in a tool loop | not in this API | signed blocks that must come back unchanged |
 | Stop reasons | `stop`, `length`, `tool_calls` | `end_turn`, `max_tokens`, `stop_sequence`, `tool_use` |
 | Token counts | one object | split across two events when streaming |
 | Stream ends with | `data: [DONE]` | `message_stop`, then the connection closes |

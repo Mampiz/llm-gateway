@@ -31,11 +31,14 @@ const (
 // without one was truncated.
 const (
 	evtMessageStart = "message_start"
+	evtBlockStart   = "content_block_start"
 	evtContentDelta = "content_block_delta"
+	evtBlockStop    = "content_block_stop"
 	evtMessageDelta = "message_delta"
 	evtMessageStop  = "message_stop"
 	evtError        = "error"
 	deltaTypeText   = "text_delta"
+	deltaTypeInput  = "input_json_delta"
 )
 
 // streamEvent is one `data:` payload. The fields are a union of every event
@@ -50,10 +53,14 @@ type streamEvent struct {
 		Usage apiUsage `json:"usage"`
 	} `json:"message"`
 
+	// content_block_start
+	ContentBlock apiContentBlock `json:"content_block"`
+
 	// content_block_delta
 	Delta struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type        string `json:"type"`
+		Text        string `json:"text"`
+		PartialJSON string `json:"partial_json"`
 
 		// message_delta reuses this object for the stop reason.
 		StopReason string `json:"stop_reason"`
@@ -148,6 +155,10 @@ type stream struct {
 	id          string
 	model       string
 	inputTokens int
+
+	toolCalls int  // how many calls have started
+	inTool    bool // the open block is a call
+	hasInput  bool // and some of its arguments have arrived
 }
 
 var _ provider.Stream = (*stream)(nil)
@@ -186,9 +197,42 @@ func (s *stream) Next() bool {
 			s.model = evt.Message.Model
 			s.inputTokens = evt.Message.Usage.InputTokens
 
+		case evtBlockStart:
+			s.inTool = evt.ContentBlock.Type == blockTypeToolUse
+			if !s.inTool {
+				continue
+			}
+			s.toolCalls++
+			s.hasInput = false
+			s.current = s.toolChunk(provider.ToolCallDelta{
+				ID:       evt.ContentBlock.ID,
+				Type:     toolTypeFunction,
+				Function: provider.FunctionCallDelta{Name: evt.ContentBlock.Name},
+			})
+			return true
+
+		case evtBlockStop:
+			// A call without arguments sends none. The canonical schema has
+			// text there, and clients parse it: nothing is not valid JSON.
+			if !s.inTool || s.hasInput {
+				continue
+			}
+			s.inTool = false
+			s.current = s.toolChunk(provider.ToolCallDelta{
+				Function: provider.FunctionCallDelta{Arguments: "{}"},
+			})
+			return true
+
 		case evtContentDelta:
-			// Only text deltas carry prose; other delta kinds belong to tool
-			// use and are not represented in the canonical schema yet.
+			if evt.Delta.Type == deltaTypeInput && evt.Delta.PartialJSON != "" {
+				s.hasInput = true
+				s.current = s.toolChunk(provider.ToolCallDelta{
+					Function: provider.FunctionCallDelta{Arguments: evt.Delta.PartialJSON},
+				})
+				return true
+			}
+			// What is left besides text is reasoning, which does not belong in
+			// the answer.
 			if evt.Delta.Type != deltaTypeText || evt.Delta.Text == "" {
 				continue
 			}
@@ -226,8 +270,7 @@ func (s *stream) Next() bool {
 			return false
 
 		default:
-			// ping, content_block_start, content_block_stop and anything the
-			// vendor adds later.
+			// ping and anything the vendor adds later.
 			continue
 		}
 	}
@@ -241,6 +284,13 @@ func (s *stream) Next() bool {
 		s.err = errors.New("anthropic: stream ended without a message_stop event")
 	}
 	return false
+}
+
+// toolChunk wraps a fragment of the call that is being written. Blocks come one
+// after another on this wire, so it is always the last one that started.
+func (s *stream) toolChunk(delta provider.ToolCallDelta) provider.Chunk {
+	delta.Index = s.toolCalls - 1
+	return provider.Chunk{ID: s.id, Model: s.model, ToolCalls: []provider.ToolCallDelta{delta}}
 }
 
 // Current returns the chunk Next just advanced to.

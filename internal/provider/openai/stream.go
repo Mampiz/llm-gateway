@@ -124,7 +124,8 @@ type streamFrame struct {
 	Model   string `json:"model"`
 	Choices []struct {
 		Delta struct {
-			Content string `json:"content"`
+			Content   string                   `json:"content"`
+			ToolCalls []provider.ToolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -196,12 +197,13 @@ func (s *stream) Next() bool {
 		}
 		if len(frame.Choices) > 0 {
 			chunk.Content = frame.Choices[0].Delta.Content
+			chunk.ToolCalls = frame.Choices[0].Delta.ToolCalls
 			chunk.FinishReason = frame.Choices[0].FinishReason
 		}
 
 		// The opening frame carries only a role. Reporting it would make the
 		// consumer handle chunks that say nothing.
-		if chunk.Content == "" && chunk.FinishReason == "" && chunk.Usage == nil {
+		if chunk.Content == "" && len(chunk.ToolCalls) == 0 && chunk.FinishReason == "" && chunk.Usage == nil {
 			continue
 		}
 

@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -163,12 +164,43 @@ func TestToAnthropic_Rejects(t *testing.T) {
 			},
 		},
 		{
-			// Tool results have no representation in this phase. Forwarding
-			// them silently would produce a confusing upstream error.
 			name: "a role Anthropic cannot represent",
 			req: provider.ChatRequest{
 				Model:    "m",
+				Messages: []provider.Message{userMsg("hi"), {Role: "narrator", Content: "{}"}},
+			},
+		},
+		{
+			name: "a tool result that answers no call",
+			req: provider.ChatRequest{
+				Model:    "m",
 				Messages: []provider.Message{userMsg("hi"), {Role: "tool", Content: "{}"}},
+			},
+		},
+		{
+			name: "arguments that are not JSON",
+			req: provider.ChatRequest{
+				Model: "m",
+				Messages: []provider.Message{userMsg("hi"), {
+					Role:      "assistant",
+					ToolCalls: []provider.ToolCall{{ID: "a", Function: provider.FunctionCall{Name: "f", Arguments: "{oops"}}},
+				}},
+			},
+		},
+		{
+			name: "a tool that is not a function",
+			req: provider.ChatRequest{
+				Model:    "m",
+				Messages: []provider.Message{userMsg("hi")},
+				Tools:    []provider.Tool{{Type: "web_search"}},
+			},
+		},
+		{
+			name: "a tool choice nobody defined",
+			req: provider.ChatRequest{
+				Model:      "m",
+				Messages:   []provider.Message{userMsg("hi")},
+				ToolChoice: json.RawMessage(`"sometimes"`),
 			},
 		},
 	}

@@ -33,7 +33,8 @@ type streamChoice struct {
 }
 
 type streamDelta struct {
-	Content string `json:"content,omitempty"`
+	Content   string                   `json:"content,omitempty"`
+	ToolCalls []provider.ToolCallDelta `json:"tool_calls,omitempty"`
 }
 
 const streamObject = "chat.completion.chunk"
@@ -177,7 +178,7 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 
 			// The latency a user actually perceives is the wait for the first
 			// word, not the total.
-			if !firstTokenSeen && chunk.Content != "" {
+			if !firstTokenSeen && (chunk.Content != "" || len(chunk.ToolCalls) > 0) {
 				firstTokenSeen = true
 				s.metrics.FirstToken(served, req.Model, time.Since(started).Seconds())
 			}
@@ -231,7 +232,7 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 func toStreamFrame(chunk provider.Chunk, created int64) streamFrame {
 	choice := streamChoice{
 		Index: 0,
-		Delta: streamDelta{Content: chunk.Content},
+		Delta: streamDelta{Content: chunk.Content, ToolCalls: chunk.ToolCalls},
 	}
 	if chunk.FinishReason != "" {
 		reason := chunk.FinishReason

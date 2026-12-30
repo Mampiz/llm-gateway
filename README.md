@@ -97,7 +97,7 @@ git clone https://github.com/Mampiz/llm-gateway.git && cd llm-gateway
 </p>
 
 Go and nothing else. No API key, no vendor network access, no database. It
-builds, runs both test suites, drives the real binary through 49 checks against
+builds, runs both test suites, drives the real binary through 54 checks against
 a fake upstream, and prints a working API key.
 
 ## What it does
@@ -119,6 +119,13 @@ Every provider package owns its translation, and none of that vocabulary is
 visible from outside it. Request fields the gateway does not model, such as
 `top_p` or `presence_penalty`, are forwarded to providers that understand them
 rather than rejected or silently dropped.
+
+### Carries tool calls
+
+An agent sends `tools` and gets `tool_calls` in the OpenAI format, whichever
+vendor answers. Send the assistant message back as it came: with Claude it brings
+a `provider_content` field with the model's signed reasoning, which it needs to
+carry on after a tool result.
 
 ### Fails over when a provider does not
 

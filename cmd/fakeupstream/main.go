@@ -92,6 +92,14 @@ func handler(cfg config, r reply, s streamer) http.HandlerFunc {
 			return
 		}
 
+		if _, ok := body["tools"]; ok && !stream {
+			w.Header().Set("Content-Type", "application/json")
+			status, answer := toolTurn(strings.HasSuffix(req.URL.Path, "/messages"), body)
+			w.WriteHeader(status)
+			_, _ = fmt.Fprint(w, answer)
+			return
+		}
+
 		if !stream {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprint(w, r(body))
@@ -157,6 +165,39 @@ func words(s string) []string {
 		out = append(out, p)
 	}
 	return out
+}
+
+// toolTurn plays a tool loop of two requests. First it asks for a tool, and when
+// the result comes back it is as strict as the real vendors are about the turn
+// that asked for it.
+func toolTurn(anthropic bool, body map[string]any) (int, string) {
+	raw, _ := json.Marshal(body)
+	sent := string(raw)
+
+	if anthropic {
+		switch {
+		case !strings.Contains(sent, `"tool_result"`):
+			return http.StatusOK, `{"id":"msg_fake","type":"message","role":"assistant","model":"claude-fake","content":[` +
+				`{"type":"thinking","thinking":"","signature":"signed-by-the-vendor"},` +
+				`{"type":"tool_use","id":"toolu_1","name":"get_weather","input":{"city":"Barcelona"}}],` +
+				`"stop_reason":"tool_use","usage":{"input_tokens":11,"output_tokens":5}}`
+		case !strings.Contains(sent, `"signed-by-the-vendor"`):
+			return http.StatusBadRequest, `{"type":"error","error":{"type":"invalid_request_error","message":"the thinking block did not come back"}}`
+		}
+		return http.StatusOK, `{"id":"msg_fake","type":"message","role":"assistant","model":"claude-fake",` +
+			`"content":[{"type":"text","text":"anthropic read the result"}],"stop_reason":"end_turn","usage":{"input_tokens":20,"output_tokens":5}}`
+	}
+
+	switch {
+	case strings.Contains(sent, `"provider_content"`):
+		return http.StatusBadRequest, `{"error":{"message":"Unknown parameter: provider_content","type":"invalid_request_error"}}`
+	case !strings.Contains(sent, `"role":"tool"`):
+		return http.StatusOK, `{"id":"chatcmpl-fake","object":"chat.completion","model":"gpt-fake","choices":[{"index":0,"message":{"role":"assistant","content":null,` +
+			`"tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Barcelona\"}"}}]},"finish_reason":"tool_calls"}],` +
+			`"usage":{"prompt_tokens":9,"completion_tokens":4,"total_tokens":13}}`
+	}
+	return http.StatusOK, `{"id":"chatcmpl-fake","object":"chat.completion","model":"gpt-fake","choices":[{"index":0,` +
+		`"message":{"role":"assistant","content":"openai read the result"},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":4,"total_tokens":24}}`
 }
 
 // lastUserMessage digs the most recent user turn out of either dialect, so the

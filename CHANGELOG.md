@@ -6,6 +6,15 @@ Notable changes to llm-gateway. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tool calls, with OpenAI and Anthropic, streamed or not. Before, a request with
+  tools to a `claude-` model lost them without an error, and a tool result was
+  rejected.
+- `provider_content` in an assistant message with tool calls from Anthropic. Send
+  the message back as it came and the model keeps its reasoning between calls.
+- `Cache-Control: no-store` in a request gets an answer that is not from the cache.
+
 ## [1.0.2] 2026-12-30
 
 ### Security

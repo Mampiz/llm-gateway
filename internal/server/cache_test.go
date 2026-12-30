@@ -311,3 +311,33 @@ func TestCache_LeaderCancellationDoesNotFailTheFollowers(t *testing.T) {
 		t.Errorf("the provider was called %d times, want 1", got)
 	}
 }
+
+func TestCache_NoStoreAlwaysAsksUpstream(t *testing.T) {
+	var calls atomic.Int32
+	h := cachingHandler(t, countingProvider(&calls, 0), time.Minute, "shared")
+
+	for range 3 {
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(validBody))
+		req.Header.Set("Cache-Control", "no-store")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get(cacheHeader) != cacheMiss {
+			t.Fatalf("status %d, %s %q", rec.Code, cacheHeader, rec.Header().Get(cacheHeader))
+		}
+	}
+	if calls.Load() != 3 {
+		t.Errorf("the provider was called %d times, want 3", calls.Load())
+	}
+}
+
+func TestCache_ToolsArePartOfTheQuestion(t *testing.T) {
+	var calls atomic.Int32
+	h := cachingHandler(t, countingProvider(&calls, 0), time.Minute, "shared")
+
+	do(h, http.MethodPost, "/v1/chat/completions", validBody)
+	do(h, http.MethodPost, "/v1/chat/completions", strings.TrimSuffix(validBody, "}")+
+		`,"tools":[{"type":"function","function":{"name":"logs"}}]}`)
+	if calls.Load() != 2 {
+		t.Errorf("the provider was called %d times, want 2", calls.Load())
+	}
+}

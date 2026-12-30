@@ -671,3 +671,16 @@ func TestServer_DrainIsIdempotent(t *testing.T) {
 	s.Drain()
 	s.Drain()
 }
+
+func TestToStreamFrame_ToolCalls(t *testing.T) {
+	raw, err := json.Marshal(toStreamFrame(provider.Chunk{ToolCalls: []provider.ToolCallDelta{
+		{Index: 1, ID: "a", Type: "function", Function: provider.FunctionCallDelta{Name: "logs"}},
+	}}, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"delta":{"tool_calls":[{"index":1,"id":"a","type":"function","function":{"name":"logs","arguments":""}}]}`
+	if !strings.Contains(string(raw), want) {
+		t.Errorf("frame = %s, want it to contain %s", raw, want)
+	}
+}
