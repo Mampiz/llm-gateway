@@ -656,6 +656,9 @@ func TestStreaming_DrainEndsStreamsCleanly(t *testing.T) {
 	if !strings.Contains(body, "error") {
 		t.Errorf("the client was never told why the answer stopped:\n%s", body)
 	}
+	if n := strings.Count(body, `"error"`); n != 1 {
+		t.Errorf("got %d explanations, want one: only the handler writes to the client", n)
+	}
 	if frames := sseFrames(t, body); len(frames) > 0 && frames[len(frames)-1] == "[DONE]" {
 		t.Error("a drained stream ended with [DONE], which claims a complete answer")
 	}

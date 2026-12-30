@@ -16,6 +16,8 @@ Chart 1.0.2. The gateway image does not change.
   gateway's, and `kubectl port-forward` to the Service could land on it.
 - The Grafana dashboard showed "No data" where a gateway with no errors should
   show an error rate of zero.
+- On shutdown, two goroutines could write to the same streamed answer at once.
+  Now only the request handler writes to the client.
 
 ### Upgrading
 

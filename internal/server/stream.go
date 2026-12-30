@@ -116,20 +116,13 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 		// The stream is owned by this goroutine alone. Next, Current and
 		// Close all run here, so there is nothing to synchronise: the handler
 		// stops it by cancelling the context, never by touching it directly.
+		// The response belongs to the handler in the same way: this goroutine
+		// never writes to it, not even to say that the process is draining.
 		defer func() { _ = stream.Close() }()
 
 		for stream.Next() {
 			select {
 			case ch <- stream.Current():
-			case <-s.draining:
-				// The process is going away. Ending the answer with an
-				// explanation beats having the connection cut from under the
-				// client when the shutdown deadline passes, and no [DONE],
-				// because the answer is not complete.
-				s.metrics.RequestFinished(served, req.Model, "draining", true, time.Since(started).Seconds())
-				writeSSEError(w, rc, errDraining)
-				return
-
 			case <-streamCtx.Done():
 				errCh <- streamCtx.Err()
 				return
