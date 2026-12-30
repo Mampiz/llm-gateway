@@ -12,7 +12,6 @@
   <a href="https://github.com/Mampiz/llm-gateway/actions/workflows/security.yml"><img alt="Security" src="https://github.com/Mampiz/llm-gateway/actions/workflows/security.yml/badge.svg"></a>
   <a href="https://github.com/Mampiz/llm-gateway/actions/workflows/chart.yml"><img alt="Test Chart" src="https://github.com/Mampiz/llm-gateway/actions/workflows/chart.yml/badge.svg"></a>
   <br>
-  <a href="https://goreportcard.com/report/github.com/Mampiz/llm-gateway"><img alt="Go Report Card" src="https://goreportcard.com/badge/github.com/Mampiz/llm-gateway"></a>
   <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/Mampiz/llm-gateway"></a>
   <a href="https://github.com/Mampiz/llm-gateway/pkgs/container/llm-gateway"><img alt="Container" src="https://img.shields.io/badge/ghcr.io-llm--gateway-2496ed?logo=docker&logoColor=white"></a>
   <a href="https://github.com/Mampiz/llm-gateway/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Mampiz/llm-gateway"></a>
