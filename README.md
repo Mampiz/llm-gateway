@@ -19,12 +19,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/streaming.gif" alt="Tokens arriving one by one from a Claude model, in OpenAI format" width="820">
+  <img src="docs/assets/streaming.gif" alt="A request for a Claude model, answered token by token in OpenAI format" width="820">
 </p>
 
 <p align="center">
-  <em>A Claude model, streamed through the gateway, in OpenAI's wire format.<br>
-  Your client never learns which vendor answered.</em>
+  <em>A request for a Claude model, streamed back in OpenAI's wire format.<br>
+  The vendor here is the fake one of this repository, so the demo needs no key.</em>
 </p>
 
 ## Why

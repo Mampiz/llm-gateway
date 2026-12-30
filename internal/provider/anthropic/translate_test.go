@@ -81,7 +81,7 @@ func TestToAnthropic_ConcatenatesSystemPrompts(t *testing.T) {
 			{Role: "system", Content: "be brief"},
 			userMsg("hello"),
 			{Role: "system", Content: "answer in Spanish"},
-			{Role: "assistant", Content: "hola"},
+			{Role: "assistant", Content: "hello"},
 			userMsg("again"),
 		},
 	}, testDefaultMaxTokens)

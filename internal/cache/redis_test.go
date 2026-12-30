@@ -58,7 +58,7 @@ func TestRedis_RoundTripsTheWholeAnswer(t *testing.T) {
 		Model:   "gpt-4o-mini",
 		Choices: []provider.Choice{{
 			Index:        0,
-			Message:      provider.Message{Role: "assistant", Content: "hola mundo"},
+			Message:      provider.Message{Role: "assistant", Content: "hello world"},
 			FinishReason: "length",
 		}},
 		Usage: provider.Usage{PromptTokens: 11, CompletionTokens: 4, TotalTokens: 15},
@@ -79,7 +79,7 @@ func TestRedis_RoundTripsTheWholeAnswer(t *testing.T) {
 	if len(got.Choices) != 1 {
 		t.Fatalf("choices = %v, want one", got.Choices)
 	}
-	if got.Choices[0].Message.Content != "hola mundo" {
+	if got.Choices[0].Message.Content != "hello world" {
 		t.Errorf("content = %q, want it preserved", got.Choices[0].Message.Content)
 	}
 	if got.Choices[0].FinishReason != "length" {

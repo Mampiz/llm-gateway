@@ -123,9 +123,9 @@ if ! curl -sf "${GW}/healthz" >/dev/null 2>&1; then
 fi
 
 CT=(-H 'Content-Type: application/json' -H "Authorization: Bearer ${GW_KEY}")
-OPENAI_REQ='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hola"}]}'
-CLAUDE_REQ='{"model":"claude-sonnet-5","messages":[{"role":"system","content":"se breve"},{"role":"user","content":"hola"},{"role":"system","content":"en espanol"}]}'
-MOCK_REQ='{"model":"mock-1","messages":[{"role":"user","content":"hola"}]}'
+OPENAI_REQ='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hello"}]}'
+CLAUDE_REQ='{"model":"claude-sonnet-5","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hello"},{"role":"system","content":"en espanol"}]}'
+MOCK_REQ='{"model":"mock-1","messages":[{"role":"user","content":"hello"}]}'
 
 echo
 echo "== health =="
@@ -164,13 +164,13 @@ check "unknown route -> 404"         404 "${GW}/nope"
 
 echo
 echo "== streaming =="
-STREAM_REQ='{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"hola"}]}'
+STREAM_REQ='{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"hello"}]}'
 check    "stream returns 200"             200 "${CT[@]}" -d "$STREAM_REQ" "${GW}/v1/chat/completions"
 contains "emits SSE frames"                "data: " "${CT[@]}" -d "$STREAM_REQ" "${GW}/v1/chat/completions"
 contains "ends with [DONE]"              "[DONE]" "${CT[@]}" -d "$STREAM_REQ" "${GW}/v1/chat/completions"
 contains "text arrives as deltas"        '"delta"' "${CT[@]}" -d "$STREAM_REQ" "${GW}/v1/chat/completions"
 
-CLAUDE_STREAM='{"model":"claude-sonnet-5","stream":true,"messages":[{"role":"user","content":"hola"}]}'
+CLAUDE_STREAM='{"model":"claude-sonnet-5","stream":true,"messages":[{"role":"user","content":"hello"}]}'
 check    "claude-* streams too"   200 "${CT[@]}" -d "$CLAUDE_STREAM" "${GW}/v1/chat/completions"
 contains "translated to OpenAI chunks"      '"chat.completion.chunk"' "${CT[@]}" -d "$CLAUDE_STREAM" "${GW}/v1/chat/completions"
 absent   "pings never reach the client"    '"ping"' "${CT[@]}" -d "$CLAUDE_STREAM" "${GW}/v1/chat/completions"

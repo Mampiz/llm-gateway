@@ -506,8 +506,8 @@ func TestStreamsAnthropic(t *testing.T) {
 	if !sawDone {
 		t.Error("the stream never reached [DONE]")
 	}
-	if got := text.String(); got != "hola mundo" {
-		t.Errorf("assembled text = %q, want %q: pings and block boundaries must not leak", got, "hola mundo")
+	if got := text.String(); got != "hello world" {
+		t.Errorf("assembled text = %q, want %q: pings and block boundaries must not leak", got, "hello world")
 	}
 	// end_turn upstream has to reach the client as the canonical word.
 	if finish != "stop" {
@@ -531,8 +531,8 @@ func fakeStreamingAnthropic(t *testing.T) string {
 		send("message_start", `{"type":"message_start","message":{"id":"msg_e2e","model":"claude-sonnet-5","usage":{"input_tokens":7}}}`)
 		send("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
 		send("ping", `{"type":"ping"}`)
-		send("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hola "}}`)
-		send("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"mundo"}}`)
+		send("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello "}}`)
+		send("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"world"}}`)
 		send("content_block_stop", `{"type":"content_block_stop","index":0}`)
 		send("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}`)
 		send("message_stop", `{"type":"message_stop"}`)

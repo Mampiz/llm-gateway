@@ -48,14 +48,14 @@ cat <<BANNER
   curl -s localhost:${GW_PORT}/v1/chat/completions \\
     -H 'Content-Type: application/json' \\
     -H 'Authorization: Bearer ${GW_KEY}' \\
-    -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hola"}]}' | jq
+    -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hello"}]}' | jq
 
   curl -s localhost:${GW_PORT}/v1/chat/completions \\
     -H 'Content-Type: application/json' \\
     -H 'Authorization: Bearer ${GW_KEY}' \\
-    -d '{"model":"claude-sonnet-5","messages":[{"role":"user","content":"hola"}]}' | jq
+    -d '{"model":"claude-sonnet-5","messages":[{"role":"user","content":"hello"}]}' | jq
 
-  Ctrl-C para parar.
+  Ctrl-C to stop.
 
 BANNER
 

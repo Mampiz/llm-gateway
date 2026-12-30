@@ -1,14 +1,22 @@
 # Recordings
 
-The GIFs here are rendered from the asciicast files in `casts/`, which carry
-real output from a real gateway: the streaming one plays back at the speed the
-provider actually answered, and the fallback one is a genuine primary going
-down.
+The GIFs here are rendered from the asciicast files in `casts/`. The gateway in
+them is the real one. The vendors behind it are `cmd/fakeupstream`, which speaks
+both wire formats and needs no key. Answers are shortened to the fields that
+matter and keep the time at which each part arrived. In the fallback one, the
+primary really goes down.
+
+`make-casts.py` records the streaming and the fallback ones again:
+
+```bash
+make build && go build -o bin/fakeupstream ./cmd/fakeupstream
+python3 docs/assets/make-casts.py
+```
 
 To re-render after editing a cast:
 
 ```bash
-agg --font-size 17 --theme asciinema --idle-time-limit 2 casts/streaming.cast streaming.gif
+agg --font-size 17 --theme asciinema --idle-time-limit 3 --last-frame-duration 6 casts/streaming.cast streaming.gif
 ```
 
 [`agg`](https://github.com/asciinema/agg) is asciinema's GIF renderer. Keep the
