@@ -6,6 +6,8 @@ Notable changes to llm-gateway. Format follows
 
 ## [Unreleased]
 
+## [1.0.2] 2026-12-30
+
 ### Security
 
 - Built with Go 1.26.12 or newer, to pick up CVE fixes in the standard library,
@@ -103,5 +105,6 @@ Found by auditing every package, each with the test that reproduces it:
 - The container is built from `scratch` and runs unprivileged with a read-only
   root filesystem.
 
+[1.0.2]: https://github.com/Mampiz/llm-gateway/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Mampiz/llm-gateway/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Mampiz/llm-gateway/releases/tag/v1.0.0
