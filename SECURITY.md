@@ -26,12 +26,24 @@ especially welcome:
 - **Resource exhaustion.** Request bodies and upstream error bodies are read
   under explicit caps. An unbounded read is a bug.
 
+- **Client keys.** They are stored as SHA-256 digests, compared in constant time
+  and never echoed back. A request that reaches a provider without a valid key
+  is a bug.
+
 ## What is out of scope
 
 - Vulnerabilities in the upstream provider APIs themselves.
-- Running the gateway without authentication on a public network. Client
-  authentication and rate limiting are not implemented yet; until then the
-  gateway is meant to run inside a trusted perimeter.
+- A gateway started with `GATEWAY_AUTH_DISABLED=true`. It exists for local
+  development, and without keys the gateway refuses to start unless it is set.
+
+## Known limits
+
+- **It does not terminate TLS.** Put it behind an ingress or a load balancer
+  that does, or client keys travel in clear text.
+- **`/metrics` and `/healthz` need no key.** They show counts and the state of
+  each provider, not content. Do not expose them to the internet.
+- **The rate limit fails open.** If Redis is down, requests are served without a
+  limit.
 
 ## Automated scanning
 

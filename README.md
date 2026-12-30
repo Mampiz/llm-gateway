@@ -44,6 +44,13 @@ the messy parts happen once:
 | **Resilience in one place** | Retries, failover and circuit breaking are written once instead of six times. |
 | **Visibility** | Latency, error rate, tokens and cost per provider, which is impossible to assemble when every app calls out on its own. |
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+    <img src="docs/assets/architecture-light.svg" width="100%" alt="Applications speak one format to llm-gateway, which checks the key, applies the rate limit, looks in the cache, chooses the vendor by model name and fails over. Behind it are OpenAI, Anthropic and models of your own">
+  </picture>
+</p>
+
 ## Quick start
 
 ```bash
