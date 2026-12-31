@@ -41,6 +41,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", handler(cfg, openAIReply, openAIStream))
+	mux.HandleFunc("POST /openai/v1/chat/completions", handler(cfg, openAIReply, openAIStream)) // Azure
 	mux.HandleFunc("POST /v1/messages", handler(cfg, anthropicReply, anthropicStream))
 
 	log.Printf("fake upstream listening on %s (fail=%d latency=%s)", *addr, *fail, *latency)

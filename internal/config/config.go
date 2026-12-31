@@ -38,6 +38,17 @@ type Config struct {
 	// request valid for an OpenAI model stays valid for a Claude one.
 	AnthropicMaxTokens int
 
+	// AzureEndpoint enables the Azure OpenAI provider when set, such as
+	// https://my-resource.openai.azure.com.
+	AzureEndpoint string
+
+	// AzureAPIKey is a key of the resource. Without one, the gateway uses the
+	// identity of its pod.
+	AzureAPIKey string
+
+	// AzureIdentity is what AKS Workload Identity puts in the environment.
+	AzureIdentity struct{ Authority, Tenant, ClientID, TokenFile, Scope string }
+
 	// RequestTimeout bounds a single non-streaming completion. It is applied
 	// as a context deadline, never as an http.Client.Timeout.
 	RequestTimeout time.Duration
@@ -168,8 +179,24 @@ func Load() (*Config, error) {
 		LogLevel: env("GATEWAY_LOG_LEVEL", "info"),
 	}
 
+	cfg.AzureEndpoint = env("AZURE_OPENAI_ENDPOINT", "")
+	cfg.AzureAPIKey = env("AZURE_OPENAI_API_KEY", "")
+	cfg.AzureIdentity.Authority = env("AZURE_AUTHORITY_HOST", "https://login.microsoftonline.com/")
+	cfg.AzureIdentity.Tenant = env("AZURE_TENANT_ID", "")
+	cfg.AzureIdentity.ClientID = env("AZURE_CLIENT_ID", "")
+	cfg.AzureIdentity.TokenFile = env("AZURE_FEDERATED_TOKEN_FILE", "")
+	cfg.AzureIdentity.Scope = env("AZURE_OPENAI_SCOPE", "https://ai.azure.com/.default")
+	if id := cfg.AzureIdentity; cfg.AzureEndpoint != "" && cfg.AzureAPIKey == "" &&
+		(id.Tenant == "" || id.ClientID == "" || id.TokenFile == "") {
+		return nil, fmt.Errorf("AZURE_OPENAI_ENDPOINT needs AZURE_OPENAI_API_KEY, or a pod with AKS Workload Identity")
+	}
+
 	switch cfg.Provider {
 	case "mock":
+	case "azure":
+		if cfg.AzureEndpoint == "" {
+			return nil, fmt.Errorf("GATEWAY_PROVIDER=azure requires AZURE_OPENAI_ENDPOINT to be set")
+		}
 	case "openai":
 		if cfg.OpenAIAPIKey == "" {
 			return nil, fmt.Errorf("GATEWAY_PROVIDER=openai requires OPENAI_API_KEY to be set")
@@ -179,7 +206,7 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("GATEWAY_PROVIDER=anthropic requires ANTHROPIC_API_KEY to be set")
 		}
 	default:
-		return nil, fmt.Errorf("unknown GATEWAY_PROVIDER %q (want \"openai\", \"anthropic\" or \"mock\")", cfg.Provider)
+		return nil, fmt.Errorf("unknown GATEWAY_PROVIDER %q (want \"openai\", \"azure\", \"anthropic\" or \"mock\")", cfg.Provider)
 	}
 
 	// A duration of zero parses cleanly and then makes the gateway useless: a

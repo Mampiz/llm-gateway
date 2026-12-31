@@ -52,6 +52,9 @@ jobs:
             --set serviceMonitor.enabled=true \
             --set redis.url=redis://external:6379/0 \
             --set config.audit=true \
+            --set config.azure.endpoint=https://ci.openai.azure.com \
+            --set serviceAccount.create=true \
+            --set-string 'podLabels.azure\.workload\.identity/use=true' \
             --set-json 'policy={"teams":{"ci":{"keys":["ci"],"models":["*"],"budget":{"usd":10,"per":"day"}}},"prices":{"*":{"input":1,"output":1}}}' \
             | kubeconform -strict -summary -ignore-missing-schemas
 

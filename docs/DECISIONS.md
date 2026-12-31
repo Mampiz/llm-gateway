@@ -378,6 +378,34 @@ New `internal/audit` package and one middleware around the API route.
 - **One line of JSON on the standard output.** In Kubernetes something already
   collects it. `"type":"audit"` tells it apart from the other lines.
 
+### Azure OpenAI
+
+New `internal/provider/azure` package, on top of the client of `openai`.
+
+**Decisions**
+
+- **The v1 API and nothing older.** It is the one of OpenAI at another address, with no
+  `api-version` in every request, so the package only adds the credentials and the name
+  of the deployment.
+- **An explicit prefix.** The name of a deployment is free and is often the name of the
+  model, so `gpt-4o` alone would be ambiguous. `azure/` also makes the fallback between
+  the two readable.
+- **The identity of the pod before a key.** The exchange with Entra ID is one request, so
+  it is written here with the standard library rather than with the SDK of Azure. It
+  covers Workload Identity only. A managed identity of a virtual machine is another
+  protocol, and the gateway runs in Kubernetes.
+- **One token for all the requests**, renewed at four fifths of its life, with the file
+  of Kubernetes read again each time.
+- **No token means that the provider is out of reach**, and not that the request is
+  wrong. So the circuit opens and the fallback answers.
+- **`*` in the policy now means any text, slashes too.** With shell patterns, `"*"` left
+  out every model of Azure.
+
+**Known limits**
+
+- Written from the documentation of Microsoft, which gives two audiences for the token.
+  The default is the one in the pages of the v1 API. It has not met a real resource yet.
+
 ## Discarded ideas
 
 - **Semantic caching.** Listed as a bonus in the original plan. Needs an

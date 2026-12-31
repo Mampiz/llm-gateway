@@ -67,7 +67,9 @@ func (c *Client) ChatStream(ctx context.Context, req provider.ChatRequest) (prov
 	}
 
 	httpStreamReq.Header.Set("Content-Type", "application/json")
-	httpStreamReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	if err := c.authorize(httpStreamReq); err != nil {
+		return nil, &provider.Error{Provider: c.Name(), Message: err.Error(), Err: err}
+	}
 	httpStreamReq.Header.Set("Accept", "text/event-stream")
 
 	// bodyclose cannot see through provider.DrainAndClose, which both

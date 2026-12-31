@@ -19,6 +19,25 @@ that already holds `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and
 `GATEWAY_API_KEYS`; putting them in `values.yaml` means putting them wherever
 that file ends up.
 
+For Azure OpenAI in AKS no key is needed. Create a managed identity with a federated
+credential for the service account of the gateway, give it the role `Cognitive Services
+OpenAI User` in the resource, and set:
+
+```yaml
+config:
+  azure:
+    endpoint: https://my-resource.openai.azure.com
+serviceAccount:
+  create: true
+  annotations:
+    azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+podLabels:
+  azure.workload.identity/use: "true"
+```
+
+The resource needs a custom subdomain, or it does not accept tokens from Entra ID. If
+the token is refused for its audience, `AZURE_OPENAI_SCOPE` changes it.
+
 `policy` takes the rules of each team, in the same shape as the policy file:
 
 ```yaml

@@ -22,6 +22,8 @@ flowchart LR
     end
 
     BR --> OA[openai package<br/>translate + HTTP]
+    BR --> AZ[azure package<br/>credentials + deployment]
+    AZ --> API3[(NAME.openai.azure.com)]
     BR --> AN[anthropic package<br/>translate + HTTP]
     OA --> API1[(api.openai.com)]
     AN --> API2[(api.anthropic.com)]
@@ -53,6 +55,7 @@ flowchart TD
 
     OA[internal/provider/openai] --> S
     AN[internal/provider/anthropic] --> S
+    AZ[internal/provider/azure] --> OA
     MK[internal/provider/mock] --> S
     SR[internal/server] --> S
 

@@ -25,6 +25,7 @@ import (
 	"github.com/Mampiz/llm-gateway/internal/policy"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 	"github.com/Mampiz/llm-gateway/internal/provider/anthropic"
+	"github.com/Mampiz/llm-gateway/internal/provider/azure"
 	"github.com/Mampiz/llm-gateway/internal/provider/mock"
 	"github.com/Mampiz/llm-gateway/internal/provider/openai"
 	"github.com/Mampiz/llm-gateway/internal/ratelimit"
@@ -324,6 +325,22 @@ func buildRegistry(cfg *config.Config) (*provider.Registry, error) {
 			anthropic.New(cfg.AnthropicAPIKey, cfg.AnthropicBaseURL, cfg.AnthropicMaxTokens, nil),
 			"claude-",
 		)
+	}
+
+	if cfg.AzureEndpoint != "" {
+		credential := azure.Key(cfg.AzureAPIKey)
+		if cfg.AzureAPIKey == "" {
+			id := cfg.AzureIdentity
+			credential = (&azure.Identity{
+				Authority: id.Authority, Tenant: id.Tenant, ClientID: id.ClientID,
+				TokenFile: id.TokenFile, Scope: id.Scope, HTTP: http.DefaultClient,
+			}).Authorize
+		}
+		resource, err := azure.New(cfg.AzureEndpoint, credential, nil)
+		if err != nil {
+			return nil, err
+		}
+		reg.Register(resource, azure.Prefix)
 	}
 
 	// GATEWAY_PROVIDER names the fallback for models that match no prefix.

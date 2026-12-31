@@ -12,7 +12,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"path"
 	"slices"
 	"strings"
 
@@ -30,7 +29,8 @@ type Team struct {
 	// never holds a secret.
 	Keys []string `yaml:"keys"`
 
-	// Models are the models it may use, as shell patterns: claude-*.
+	// Models are the models it may use, where * stands for
+	// any text: claude-*.
 	Models []string `yaml:"models"`
 
 	// Budget is what it may spend. Nil means that nobody set a limit.
@@ -64,17 +64,40 @@ func (p Price) Cost(prompt, completion int) budget.Amount {
 // Allows reports whether the team may use a model.
 func (t *Team) Allows(model string) bool {
 	return slices.ContainsFunc(t.Models, func(pattern string) bool {
-		// The pattern was checked when the file was read.
-		ok, _ := path.Match(pattern, model)
-		return ok
+		return matches(pattern, model)
 	})
+}
+
+// matches reports whether a name fits a pattern, where * stands for any text. It
+// is not path.Match, whose * stops at a slash: here "*" means every model, and
+// some have one in the name.
+func matches(pattern, name string) bool {
+	first, rest, wild := strings.Cut(pattern, "*")
+	if !wild {
+		return pattern == name
+	}
+	name, ok := strings.CutPrefix(name, first)
+	if !ok {
+		return false
+	}
+	parts := strings.Split(rest, "*")
+	last := parts[len(parts)-1]
+	for _, part := range parts[:len(parts)-1] {
+		// The first place is enough: it leaves the most for the others.
+		_, after, found := strings.Cut(name, part)
+		if !found {
+			return false
+		}
+		name = after
+	}
+	return strings.HasSuffix(name, last)
 }
 
 // Policy is a policy file, ready to be asked.
 type Policy struct {
 	Teams map[string]*Team `yaml:"teams"`
 
-	// Prices are by model, as shell patterns.
+	// Prices are by model, with the same patterns.
 	Prices map[string]Price `yaml:"prices"`
 
 	byKey map[string]*Team
@@ -101,8 +124,7 @@ func (p *Policy) HasBudgets() bool {
 func (p *Policy) PriceOf(model string) (Price, bool) {
 	best, found := "", false
 	for pattern := range p.Prices {
-		ok, _ := path.Match(pattern, model)
-		if !ok {
+		if !matches(pattern, model) {
 			continue
 		}
 		if !found || len(pattern) > len(best) || len(pattern) == len(best) && pattern < best {
@@ -150,8 +172,8 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 			problems = append(problems, fmt.Errorf("team %q has no models", name))
 		}
 		for _, pattern := range team.Models {
-			if _, err := path.Match(pattern, ""); err != nil {
-				problems = append(problems, fmt.Errorf("team %q: %q is not a valid pattern", name, pattern))
+			if pattern == "" {
+				problems = append(problems, fmt.Errorf("team %q has a model without a name", name))
 			}
 		}
 		for _, kind := range team.Mask {
@@ -181,9 +203,6 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 		}
 	}
 	for pattern, price := range p.Prices {
-		if _, err := path.Match(pattern, ""); err != nil {
-			problems = append(problems, fmt.Errorf("prices: %q is not a valid pattern", pattern))
-		}
 		for _, usd := range []*float64{price.Input, price.Output} {
 			if usd == nil || !(*usd >= 0) || math.IsInf(*usd, 1) {
 				problems = append(problems, fmt.Errorf("prices: %q needs an input and an output price", pattern))

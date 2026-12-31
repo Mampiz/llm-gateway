@@ -23,9 +23,10 @@ const DefaultBaseURL = "https://api.openai.com/v1"
 
 // Client is an OpenAI-compatible chat completions client.
 type Client struct {
-	apiKey  string
-	baseURL string
-	http    *http.Client
+	name      string
+	baseURL   string
+	authorize func(*http.Request) error
+	http      *http.Client
 }
 
 // Compile-time proof that *Client satisfies the interface. If Chat's
@@ -43,6 +44,15 @@ func New(apiKey, baseURL string, httpClient *http.Client) *Client {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
+	return NewCompatible("openai", baseURL, func(r *http.Request) error {
+		r.Header.Set("Authorization", "Bearer "+apiKey)
+		return nil
+	}, httpClient)
+}
+
+// NewCompatible builds a Client for another vendor with the same API. authorize
+// adds the credentials to each request, for the ones that do it in their own way.
+func NewCompatible(name, baseURL string, authorize func(*http.Request) error, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{
 			Transport: &http.Transport{
@@ -52,11 +62,11 @@ func New(apiKey, baseURL string, httpClient *http.Client) *Client {
 			},
 		}
 	}
-	return &Client{apiKey: apiKey, baseURL: baseURL, http: httpClient}
+	return &Client{name: name, baseURL: baseURL, authorize: authorize, http: httpClient}
 }
 
 // Name implements provider.Provider.
-func (c *Client) Name() string { return "openai" }
+func (c *Client) Name() string { return c.name }
 
 // maxErrorBody caps how much of a failed response we read. A misbehaving
 // upstream must not be able to make the gateway allocate without bound.
@@ -86,7 +96,9 @@ func (c *Client) Chat(ctx context.Context, req provider.ChatRequest) (*provider.
 	}
 
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	if err := c.authorize(httpReq); err != nil {
+		return nil, &provider.Error{Provider: c.Name(), Message: err.Error(), Err: err}
+	}
 
 	// Do returns an error only when the exchange never completed
 	// (DNS, refused connection, cancelled context). An HTTP 429 or 500 is a

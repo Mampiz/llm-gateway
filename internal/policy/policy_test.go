@@ -66,6 +66,29 @@ func TestPriceOf(t *testing.T) {
 	}
 }
 
+func TestMatches(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"*", "azure/gpt-4o", true},
+		{"*", "", true},
+		{"azure/*", "azure/gpt-4o", true},
+		{"azure/*", "gpt-4o", false},
+		{"gpt-4o", "gpt-4o-mini", false},
+		{"*-mini", "gpt-4o-mini", true},
+		{"*-mini", "gpt-4o-mini-2", false},
+		{"gpt-*-mini", "gpt-mini", false},
+		{"a*b*c", "a-b-b-c", true},
+		{"a*b*c", "a-c-b", false},
+		{"a*a", "a", false},
+	} {
+		if got := matches(tc.pattern, tc.name); got != tc.want {
+			t.Errorf("matches(%q, %q) = %v", tc.pattern, tc.name, got)
+		}
+	}
+}
+
 func TestParse_Refuses(t *testing.T) {
 	keys := []string{"alice"}
 	for name, tc := range map[string]struct{ file, want string }{
@@ -73,7 +96,7 @@ func TestParse_Refuses(t *testing.T) {
 		"a misspelled field":         {"teams: {a: {keys: [alice], model: [x]}}", "field model not found"},
 		"a team without models":      {"teams: {a: {keys: [alice]}}", `team "a" has no models`},
 		"an empty team":              {"teams: {a: }", `team "a" is empty`},
-		"a broken pattern":           {"teams: {a: {keys: [alice], models: ['[']}}", "not a valid pattern"},
+		"a model without a name":     {"teams: {a: {keys: [alice], models: ['']}}", "a model without a name"},
 		"a key without a team":       {"teams: {a: {models: [x]}}", "key number 1 has no team"},
 		"a key that is not there":    {"teams: {a: {keys: [alice, eve], models: [x]}}", `the key "eve", which does not exist`},
 		"a mask that does not exist": {"teams: {a: {keys: [alice], models: [x], mask: [emial]}}", `nobody knows how to mask "emial"`},
