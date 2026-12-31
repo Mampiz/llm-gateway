@@ -39,11 +39,11 @@ spec:
             - "no"
             - --maxmemory
             - 256mb
-            # Cache entries and idle buckets are both safe to forget, and an
-            # unbounded Redis is how this becomes an outage rather than a
-            # cost.
+            # Without a limit, Redis is how a cost becomes an outage. When it is
+            # full it forgets what expires first: cache entries and idle
+            # buckets, and never the budgets, which last more than a month.
             - --maxmemory-policy
-            - allkeys-lru
+            - volatile-ttl
           ports:
             - name: redis
               containerPort: 6379

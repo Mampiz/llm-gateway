@@ -293,6 +293,41 @@ the models of each one.
 - **The refusals have the team as a label.** Teams come from the file, so their
   number is known, unlike the callers of the rate limiter.
 
+### Budgets
+
+New `internal/budget` package, prices in the policy file, and three metrics.
+
+**Decisions**
+
+- **Check before, count after.** The cost is only known at the end, so requests in
+  flight can go over the limit together. Reserving the worst case of each one
+  would refuse work that fits, and cutting an answer halfway wastes what it cost.
+- **Whole numbers of billionths of a dollar.** A cheap model costs 0.0000001 USD
+  per token. Adding floats many times drifts, and adding integers does not.
+- **No built-in prices.** They change without notice and companies negotiate them.
+  A price that is wrong in silence is worse than one that the operator must write.
+- **A budget needs prices.** Without the price of a model, a limit on it stops
+  nothing, so the request is refused with the reason and the fallback skips it.
+- **The gateway asks OpenAI for the usage of every stream.** The first version of
+  the metrics trusted the client to ask, and so it missed most streams.
+- **An answer without a token count is estimated, a little high.** Otherwise, to
+  hang up on the last word would be a way to work for free.
+- **A Redis failure does not stop the teams, and does not free them either.** Each
+  instance goes on from the last total and hands over its part later. Refusing
+  everything would turn a Redis restart into an outage, and forgetting would turn
+  it into a free day.
+- **An empty Redis gets its total back.** The script raises the total to the
+  highest one that the caller has seen before it adds. It runs in Redis, so the
+  instances that do it at once agree. What they spent between the loss and the
+  first of them may be missing.
+
+**Known limits**
+
+- If Redis and every replica restart at the same time, the count starts again.
+  The bundled Redis has no disk. Use one with persistence if that matters.
+- Hidden reasoning is part of the usage that vendors report, but not of an
+  estimate, which only sees the text.
+
 ## Discarded ideas
 
 - **Semantic caching.** Listed as a bonus in the original plan. Needs an

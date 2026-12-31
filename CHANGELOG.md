@@ -16,9 +16,22 @@ Notable changes to llm-gateway. Format follows
 - `Cache-Control: no-store` in a request gets an answer that is not from the cache.
 - Teams. `GATEWAY_POLICY_FILE` says which keys belong to a team and which models it
   may use, and the chart takes the same rules in `policy`.
+- Budgets. A team can have a limit in dollars per day or per month, with the prices
+  in the policy file. `llmgw_cost_usd_total`, `llmgw_budget_spent_usd` and
+  `llmgw_budget_limit_usd` show the spending, and there is an alert at 80%.
+
+### Changed
+
+- The bundled Redis evicts what expires first, so that a full cache never pushes
+  out a budget.
 
 ### Fixed
 
+- Streams from OpenAI were missing from `llmgw_tokens_total` unless the client asked
+  for the token count. The gateway now always asks for it, and passes it on only to
+  the clients that did.
+- `llmgw_tokens_total` counted the tokens of a streamed fallback under the model
+  that had failed.
 - A key in `GATEWAY_API_KEYS` without a name appeared whole in the startup error,
   and so in the log. The errors now give its position.
 

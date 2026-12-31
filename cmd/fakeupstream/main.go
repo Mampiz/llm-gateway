@@ -279,6 +279,10 @@ func openAIStream(e *emitter, body map[string]any) {
 	if !e.send("", fmt.Sprintf(`{%s,"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, header)) {
 		return
 	}
+	// Like the vendor, it reports the tokens only to whoever asks for them.
+	if options, _ := body["stream_options"].(map[string]any); options["include_usage"] == true {
+		e.send("", fmt.Sprintf(`{%s,"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":4,"total_tokens":13}}`, header))
+	}
 	e.send("", "[DONE]")
 }
 

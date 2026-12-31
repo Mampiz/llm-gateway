@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/Mampiz/llm-gateway/internal/budget"
 	"github.com/Mampiz/llm-gateway/internal/cache"
 	"github.com/Mampiz/llm-gateway/internal/config"
 	"github.com/Mampiz/llm-gateway/internal/metrics"
@@ -102,6 +103,12 @@ func run() error {
 		defer func() { _ = limiter.Close() }()
 	}
 
+	ledger, err := buildLedger(ctxStartup, cfg, rules, logger)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ledger.Close() }()
+
 	fallbacks, err := provider.ParseFallbacks(cfg.FallbackModels)
 	if err != nil {
 		return fmt.Errorf("parsing GATEWAY_FALLBACK_MODELS: %w", err)
@@ -130,7 +137,7 @@ func run() error {
 
 	gw := server.New(reg, logger, cfg.RequestTimeout, version).
 		WithAuth(keys).
-		WithPolicy(rules).
+		WithPolicy(rules, ledger).
 		WithCache(responses, cfg.CacheTTL, cfg.CacheScope).
 		WithMetrics(m, metricsHandler).
 		WithRateLimiter(limiter).
@@ -146,6 +153,10 @@ func run() error {
 			}).
 		WithStreamTimings(cfg.StreamIdleTimeout, cfg.StreamHeartbeat).
 		WithStreamMaxDuration(cfg.StreamMaxDuration)
+
+	if rules != nil {
+		promReg.MustRegister(metrics.Budgets(gw.Budgets))
+	}
 
 	srv := &http.Server{
 		Addr:    cfg.Addr,
@@ -207,6 +218,23 @@ func run() error {
 	}
 	logger.Info("gateway stopped cleanly")
 	return nil
+}
+
+// buildLedger picks where the spending of the teams is counted. Without a budget
+// nothing reads it, so it stays in this process.
+func buildLedger(ctx context.Context, cfg *config.Config, rules *policy.Policy, logger *slog.Logger) (*budget.Ledger, error) {
+	if rules == nil || !rules.HasBudgets() {
+		return budget.NewMemory(), nil
+	}
+	if cfg.RedisURL == "" {
+		logger.Warn("budgets are in-process: each instance has its own, and a restart starts them from zero")
+		return budget.NewMemory(), nil
+	}
+	ledger, err := budget.NewRedis(ctx, cfg.RedisURL)
+	if err != nil {
+		return nil, fmt.Errorf("connecting the budgets: %w", err)
+	}
+	return ledger, nil
 }
 
 // buildCache picks where completed answers live: Redis when one is

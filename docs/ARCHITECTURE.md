@@ -153,6 +153,8 @@ skipped. Each is a smaller failure than the alternative.
 |---|---|---|
 | Rate limit buckets | correct for one instance | Redis, via a Lua script |
 | Response cache | replicas miss each other's entries | Redis |
+| What each team has spent | correct for one instance, until it restarts | Redis, via a Lua script |
+| Teams and prices | loaded at startup | n/a |
 | Circuit breakers | per instance, deliberately | n/a |
 | API keys | loaded at startup, as digests | n/a |
 

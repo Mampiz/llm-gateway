@@ -51,7 +51,7 @@ CI runs the same on every push, including the non-default value paths.
   from `scratch`: no shell, no package manager, nothing writable.
 - **A config checksum annotation**, so changing the ConfigMap rolls the pods.
   Updating it alone would leave the old values running.
-- **Redis with `allkeys-lru` and no persistence.** Both users are caches:
+- **Redis with `volatile-ttl` and no persistence.** The rate limiter and the cache:
   losing bucket state briefly gives everyone a full allowance, and losing the
   cache means paying for a few answers again. Neither is worth a volume, and an
   unbounded Redis turns a cost into an outage.

@@ -27,6 +27,7 @@ const maxLabelValues = 100
 const (
 	labelProvider = "provider"
 	labelModel    = "model"
+	labelTeam     = "team"
 	providerNone  = "none"
 )
 
@@ -39,6 +40,7 @@ type Metrics struct {
 	upstream   *prometheus.CounterVec
 	rateLimit  prometheus.Counter
 	refused    *prometheus.CounterVec
+	cost       *prometheus.CounterVec
 	circuits   *prometheus.GaugeVec
 	inFlight   prometheus.Gauge
 
@@ -95,7 +97,12 @@ func New(reg prometheus.Registerer) *Metrics {
 			Name: "llmgw_policy_refusals_total",
 			Help: "Requests refused by the policy of a team, by reason.",
 			// Teams come from a file, not from the caller, so they are few.
-		}, []string{"team", "reason"}),
+		}, []string{labelTeam, "reason"}),
+
+		cost: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llmgw_cost_usd_total",
+			Help: "What the answers cost in dollars, by team and model, with the prices of the policy.",
+		}, []string{labelTeam, labelModel}),
 
 		circuits: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "llmgw_circuit_state",
@@ -110,7 +117,7 @@ func New(reg prometheus.Registerer) *Metrics {
 
 	reg.MustRegister(
 		m.requests, m.duration, m.firstToken, m.tokens,
-		m.upstream, m.rateLimit, m.refused, m.circuits, m.inFlight,
+		m.upstream, m.rateLimit, m.refused, m.cost, m.circuits, m.inFlight,
 	)
 	return m
 }
@@ -215,6 +222,11 @@ func (m *Metrics) RateLimited() { m.rateLimit.Inc() }
 
 // Refused records a request that the policy of a team does not allow.
 func (m *Metrics) Refused(team, reason string) { m.refused.WithLabelValues(team, reason).Inc() }
+
+// Cost records what an answer cost a team.
+func (m *Metrics) Cost(team, model string, usd float64) {
+	m.cost.WithLabelValues(team, m.model(model)).Add(usd)
+}
 
 // CircuitStates publishes the state of every known circuit.
 func (m *Metrics) CircuitStates(states map[string]string) {

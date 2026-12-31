@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -53,6 +54,7 @@ func (c *Client) ChatStream(ctx context.Context, req provider.ChatRequest) (prov
 
 	var outReq = req
 	outReq.Stream = true
+	outReq.Extra = withUsage(req.Extra)
 
 	body, err := marshalWithExtra(outReq)
 	if err != nil {
@@ -111,6 +113,24 @@ func (c *Client) ChatStream(ctx context.Context, req provider.ChatRequest) (prov
 		body:    httpStreamResp.Body,
 		scanner: scanner,
 	}, nil
+}
+
+// withUsage adds the option that makes this vendor report the tokens of a
+// stream. Without it nobody knows what the answer cost, so it does not depend on
+// what the caller asked for.
+func withUsage(extra map[string]any) map[string]any {
+	options := map[string]any{}
+	if asked, ok := extra["stream_options"].(map[string]any); ok {
+		options = maps.Clone(asked)
+	}
+	options["include_usage"] = true
+
+	out := maps.Clone(extra)
+	if out == nil {
+		out = map[string]any{}
+	}
+	out["stream_options"] = options
+	return out
 }
 
 // streamFrame is the JSON payload of one `data:` line. Unexported, like

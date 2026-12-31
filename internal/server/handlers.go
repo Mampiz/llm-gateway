@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -12,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mampiz/llm-gateway/internal/policy"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 )
 
@@ -67,13 +65,12 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if team := s.teamOf(r); team != nil {
-		if !team.Allows(req.Model) {
-			s.metrics.Refused(team.Name, "model")
-			writeError(w, http.StatusForbidden, "permission_error",
-				fmt.Sprintf("team %q may not use the model %q", team.Name, req.Model))
+		if !s.permit(w, r, team, req.Model) {
 			return
 		}
-		r = r.WithContext(provider.WithModelFilter(r.Context(), team.Allows))
+		r = r.WithContext(provider.WithModelFilter(r.Context(), func(model string) bool {
+			return s.refusal(team, model) == ""
+		}))
 	}
 
 	if req.Stream {
@@ -93,9 +90,14 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 
 	resp, served, cached, err := s.cachedChat(ctx, r, req)
 	if err != nil {
-		s.metrics.RequestFinished(served, req.Model, outcomeFor(err), false, time.Since(started).Seconds())
-		s.recordUpstreamError(served, err)
-		s.writeProviderError(w, r, served, err)
+		if ctx.Err() != nil {
+			// Nobody waited for the answer. The vendor may charge for it all
+			// the same, and what is known of its cost is the question.
+			s.charge(r, req.Model, estimate(req, 0))
+		}
+		s.metrics.RequestFinished(served.Provider, req.Model, outcomeFor(err), false, time.Since(started).Seconds())
+		s.recordUpstreamError(served.Provider, err)
+		s.writeProviderError(w, r, served.Provider, err)
 		return
 	}
 
@@ -103,40 +105,27 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// A misbehaving implementation returning neither would panic below, and
 	// the recoverer would turn a diagnosable bug into an opaque 500.
 	if resp == nil {
-		s.metrics.RequestFinished(served, req.Model, "error", false, time.Since(started).Seconds())
+		s.metrics.RequestFinished(served.Provider, req.Model, "error", false, time.Since(started).Seconds())
 		s.logger.Error("provider returned neither a response nor an error",
-			"provider", served, "request_id", RequestIDFrom(r.Context()))
+			"provider", served.Provider, "request_id", RequestIDFrom(r.Context()))
 		writeError(w, http.StatusBadGateway, "upstream_error", "provider returned an empty response")
 		return
 	}
 
 	if cached {
 		w.Header().Set(cacheHeader, cacheHit)
-		s.metrics.RequestFinished(served, req.Model, "cache_hit", false, time.Since(started).Seconds())
+		s.metrics.RequestFinished(served.Provider, req.Model, "cache_hit", false, time.Since(started).Seconds())
 	} else {
 		w.Header().Set(cacheHeader, cacheMiss)
-		s.metrics.RequestFinished(served, req.Model, "ok", false, time.Since(started).Seconds())
+		s.metrics.RequestFinished(served.Provider, req.Model, "ok", false, time.Since(started).Seconds())
 		// Only a real call spends tokens. Counting a cache hit again would
 		// inflate the cost the dashboard reports.
-		s.metrics.Tokens(served, resp.Model, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+		s.metrics.Tokens(served.Provider, resp.Model, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+		s.charge(r, served.Model, resp.Usage)
 	}
 	s.metrics.CircuitStates(s.router.Breakers())
 
 	writeJSON(w, http.StatusOK, resp)
-}
-
-// teamOf returns the team of the caller, or nil when there is no policy.
-func (s *Server) teamOf(r *http.Request) *policy.Team {
-	if s.policy == nil {
-		return nil
-	}
-	team, ok := s.policy.TeamOf(CallerFrom(r.Context()))
-	if !ok {
-		// Loading the policy checks that every key has a team. If that ever
-		// stops being true, the answer is no.
-		return &policy.Team{Name: "none"}
-	}
-	return team
 }
 
 // readBody reads the (already capped) request body and reports an empty one as

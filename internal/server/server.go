@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Mampiz/llm-gateway/internal/auth"
+	"github.com/Mampiz/llm-gateway/internal/budget"
 	"github.com/Mampiz/llm-gateway/internal/cache"
 	"github.com/Mampiz/llm-gateway/internal/metrics"
 	"github.com/Mampiz/llm-gateway/internal/policy"
@@ -35,6 +36,9 @@ type Server struct {
 	// policy says what each team may do. Nil means that every key may use
 	// every model.
 	policy *policy.Policy
+
+	// ledger holds what the teams with a budget have spent.
+	ledger *budget.Ledger
 
 	// router resolves a model to the ordered providers that may serve it and
 	// owns the retry policy and the circuit breakers.
@@ -107,10 +111,11 @@ func (s *Server) WithAuth(keys auth.Store) *Server {
 	return s
 }
 
-// WithPolicy attaches the rules of each team. Passing nil leaves every key free
-// to use every model.
-func (s *Server) WithPolicy(p *policy.Policy) *Server {
+// WithPolicy attaches the rules of each team, and the ledger that counts what
+// they spend. Passing nil leaves every key free to use every model.
+func (s *Server) WithPolicy(p *policy.Policy, ledger *budget.Ledger) *Server {
 	s.policy = p
+	s.ledger = ledger
 	return s
 }
 

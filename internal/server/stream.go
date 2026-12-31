@@ -68,22 +68,22 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 
 	stream, served, err := s.router.ChatStream(streamCtx, req)
 	if err != nil {
-		s.metrics.RequestFinished(served, req.Model, outcomeFor(err), true, time.Since(started).Seconds())
-		s.recordUpstreamError(served, err)
+		s.metrics.RequestFinished(served.Provider, req.Model, outcomeFor(err), true, time.Since(started).Seconds())
+		s.recordUpstreamError(served.Provider, err)
 		if errors.Is(err, provider.ErrStreamingNotSupported) {
 			writeError(w, http.StatusNotImplemented, "not_implemented",
 				"no configured provider for this model supports streaming")
 			return
 		}
-		s.writeProviderError(w, r, served, err)
+		s.writeProviderError(w, r, served.Provider, err)
 		return
 	}
 	if stream == nil {
 		// Same contract violation as on the buffered path, and the same
 		// reasoning: a clear 502 beats a panic recovered into an opaque 500.
 		s.logger.Error("provider returned neither a stream nor an error",
-			"provider", served, "request_id", RequestIDFrom(r.Context()))
-		s.metrics.RequestFinished(served, req.Model, "error", true, time.Since(started).Seconds())
+			"provider", served.Provider, "request_id", RequestIDFrom(r.Context()))
+		s.metrics.RequestFinished(served.Provider, req.Model, "error", true, time.Since(started).Seconds())
 		writeError(w, http.StatusBadGateway, "upstream_error", "provider returned an empty stream")
 		return
 	}
@@ -108,6 +108,18 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 	done := s.metrics.RequestStarted()
 	defer done()
 	var firstTokenSeen bool
+
+	// However the stream ends, somebody pays for what came out of it.
+	var usage *provider.Usage
+	var answered int
+	defer func() {
+		if usage == nil {
+			guess := estimate(req, answered)
+			usage = &guess
+		}
+		s.charge(r, served.Model, *usage)
+	}()
+	wantsUsage := asksForUsage(req)
 
 	ch := make(chan provider.Chunk, 8)
 	errCh := make(chan error, 1)
@@ -142,12 +154,12 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 		case chunk, ok := <-ch:
 			if !ok {
 				if err := <-errCh; err != nil {
-					s.metrics.RequestFinished(served, req.Model, outcomeFor(err), true, time.Since(started).Seconds())
-					s.recordUpstreamError(served, err)
+					s.metrics.RequestFinished(served.Provider, req.Model, outcomeFor(err), true, time.Since(started).Seconds())
+					s.recordUpstreamError(served.Provider, err)
 					writeSSEError(w, rc, err)
 					return
 				}
-				s.metrics.RequestFinished(served, req.Model, "ok", true, time.Since(started).Seconds())
+				s.metrics.RequestFinished(served.Provider, req.Model, "ok", true, time.Since(started).Seconds())
 				s.metrics.CircuitStates(s.router.Breakers())
 				writeSSEDone(w, rc)
 				return
@@ -161,7 +173,21 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 			}
 			idleTimer.Reset(s.streamIdle)
 
+			answered += len(chunk.Content)
+			for _, call := range chunk.ToolCalls {
+				answered += len(call.Function.Name) + len(call.Function.Arguments)
+			}
+			if chunk.Usage != nil {
+				usage = chunk.Usage
+				s.metrics.Tokens(served.Provider, served.Model, usage.PromptTokens, usage.CompletionTokens)
+			}
+
+			// The gateway always asks for the token count. A client that did
+			// not ask does not expect a frame with nothing else in it.
 			frame := toStreamFrame(chunk, created)
+			if len(frame.Choices) == 0 && !wantsUsage {
+				continue
+			}
 
 			payload, err := json.Marshal(frame)
 			if err != nil {
@@ -172,7 +198,7 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 			if !writeSSE(w, rc, payload) {
 				// The client is gone. Returning cancels the context, which is
 				// what tears down the upstream call and stops the meter.
-				s.metrics.RequestFinished(served, req.Model, "cancelled", true, time.Since(started).Seconds())
+				s.metrics.RequestFinished(served.Provider, req.Model, "cancelled", true, time.Since(started).Seconds())
 				return
 			}
 
@@ -180,21 +206,18 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 			// word, not the total.
 			if !firstTokenSeen && (chunk.Content != "" || len(chunk.ToolCalls) > 0) {
 				firstTokenSeen = true
-				s.metrics.FirstToken(served, req.Model, time.Since(started).Seconds())
-			}
-			if chunk.Usage != nil {
-				s.metrics.Tokens(served, req.Model, chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens)
+				s.metrics.FirstToken(served.Provider, req.Model, time.Since(started).Seconds())
 			}
 
 		case <-idleTimer.C:
 			cancel()
-			s.metrics.RequestFinished(served, req.Model, "timeout", true, time.Since(started).Seconds())
+			s.metrics.RequestFinished(served.Provider, req.Model, "timeout", true, time.Since(started).Seconds())
 			writeSSEError(w, rc, context.DeadlineExceeded)
 			return
 
 		case <-heartbeat.C:
 			if !writeSSEComment(w, rc) {
-				s.metrics.RequestFinished(served, req.Model, "cancelled", true, time.Since(started).Seconds())
+				s.metrics.RequestFinished(served.Provider, req.Model, "cancelled", true, time.Since(started).Seconds())
 				return
 			}
 
@@ -203,7 +226,7 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 			// explanation beats having the connection cut from under the
 			// client when the shutdown deadline passes, and no [DONE],
 			// because the answer is not complete.
-			s.metrics.RequestFinished(served, req.Model, "draining", true, time.Since(started).Seconds())
+			s.metrics.RequestFinished(served.Provider, req.Model, "draining", true, time.Since(started).Seconds())
 			writeSSEError(w, rc, errDraining)
 			return
 
@@ -221,11 +244,17 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 				outcome = "timeout"
 				writeSSEError(w, rc, streamCtx.Err())
 			}
-			s.metrics.RequestFinished(served, req.Model, outcome, true, time.Since(started).Seconds())
+			s.metrics.RequestFinished(served.Provider, req.Model, outcome, true, time.Since(started).Seconds())
 			return
 		}
 	}
 
+}
+
+// asksForUsage reports whether the client asked for the token count of a stream.
+func asksForUsage(req provider.ChatRequest) bool {
+	options, _ := req.Extra["stream_options"].(map[string]any)
+	return options["include_usage"] == true
 }
 
 // toStreamFrame maps a canonical chunk onto the wire frame.
@@ -239,12 +268,17 @@ func toStreamFrame(chunk provider.Chunk, created int64) streamFrame {
 		choice.FinishReason = &reason
 	}
 
+	choices := []streamChoice{choice}
+	if chunk.Content == "" && len(chunk.ToolCalls) == 0 && chunk.FinishReason == "" {
+		choices = []streamChoice{} // only the token count, as OpenAI sends it
+	}
+
 	return streamFrame{
 		ID:      chunk.ID,
 		Object:  streamObject,
 		Created: created,
 		Model:   chunk.Model,
-		Choices: []streamChoice{choice},
+		Choices: choices,
 		Usage:   chunk.Usage,
 	}
 }
