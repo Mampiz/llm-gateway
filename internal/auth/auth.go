@@ -26,6 +26,9 @@ type Key struct {
 	// Name identifies the caller in logs, metrics and rate limit buckets. It
 	// is not a secret.
 	Name string
+
+	// position is the place of the key in the configuration, from 1.
+	position int
 }
 
 // Store resolves a presented secret to the caller it belongs to.
@@ -68,7 +71,6 @@ var ErrNoKeys = errors.New("no API keys configured")
 func NewStaticStore(spec string) (*StaticStore, error) {
 	s := &StaticStore{byDigest: make(map[[32]byte]Key)}
 
-	position := make(map[[32]byte]int)
 	for i, entry := range strings.Split(spec, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
@@ -82,12 +84,11 @@ func NewStaticStore(spec string) (*StaticStore, error) {
 		}
 
 		digest := sha256.Sum256([]byte(secret))
-		if first, taken := position[digest]; taken {
-			return nil, fmt.Errorf("keys number %d and %d share the same secret", first, i+1)
+		if existing, taken := s.byDigest[digest]; taken {
+			return nil, fmt.Errorf("keys number %d and %d share the same secret", existing.position, i+1)
 		}
-		position[digest] = i + 1
+		s.byDigest[digest] = Key{Name: name, position: i + 1}
 		s.names = append(s.names, name)
-		s.byDigest[digest] = Key{Name: name}
 	}
 
 	if len(s.byDigest) == 0 {
