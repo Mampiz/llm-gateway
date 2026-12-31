@@ -17,6 +17,11 @@ Notable changes to llm-gateway. Format follows
 - Teams. `GATEWAY_POLICY_FILE` says which keys belong to a team and which models it
   may use, and the chart takes the same rules in `policy`.
 
+### Fixed
+
+- A key in `GATEWAY_API_KEYS` without a name appeared whole in the startup error,
+  and so in the log. The errors now give its position.
+
 ## [1.0.2] 2026-12-30
 
 ### Security

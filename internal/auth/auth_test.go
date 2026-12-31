@@ -103,3 +103,16 @@ func TestGenerate(t *testing.T) {
 		t.Error("two generated keys are identical")
 	}
 }
+
+// Errors go to the log. Forgetting the name must not put the secret there.
+func TestNewStaticStore_NeverQuotesASecret(t *testing.T) {
+	for _, spec := range []string{"alice:gw_one,gw_secret", "alice:gw_secret,bob:gw_secret", ":gw_secret"} {
+		_, err := NewStaticStore(spec)
+		if err == nil {
+			t.Fatalf("NewStaticStore(%q) did not fail", spec)
+		}
+		if strings.Contains(err.Error(), "gw_secret") {
+			t.Errorf("the error quotes the secret: %v", err)
+		}
+	}
+}

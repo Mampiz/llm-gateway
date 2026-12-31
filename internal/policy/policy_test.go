@@ -45,7 +45,7 @@ func TestParse_Refuses(t *testing.T) {
 		"a team without models":   {"teams: {a: {keys: [alice]}}", `team "a" has no models`},
 		"an empty team":           {"teams: {a: }", `team "a" is empty`},
 		"a broken pattern":        {"teams: {a: {keys: [alice], models: ['[']}}", "not a valid pattern"},
-		"a key without a team":    {"teams: {a: {models: [x]}}", `key "alice" has no team`},
+		"a key without a team":    {"teams: {a: {models: [x]}}", "key number 1 has no team"},
 		"a key that is not there": {"teams: {a: {keys: [alice, eve], models: [x]}}", `the key "eve", which does not exist`},
 		"a key in two teams":      {"teams: {a: {keys: [alice], models: [x]}, b: {keys: [alice], models: [x]}}", `key "alice" is in the teams`},
 	} {

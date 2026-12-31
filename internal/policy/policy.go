@@ -104,9 +104,11 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 			p.byKey[key] = team
 		}
 	}
-	for _, key := range keys {
+	for i, key := range keys {
 		if _, ok := p.byKey[key]; !ok {
-			problems = append(problems, fmt.Errorf("key %q has no team", key))
+			// By its position: a name swapped with its secret ends up here,
+			// and errors go to the log.
+			problems = append(problems, fmt.Errorf("key number %d has no team", i+1))
 		}
 	}
 
