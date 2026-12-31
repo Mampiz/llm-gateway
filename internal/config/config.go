@@ -71,6 +71,10 @@ type Config struct {
 	// use every model.
 	PolicyFile string
 
+	// AuditLog is the file that gets a record of every request, or "stdout".
+	// Empty means that there is none.
+	AuditLog string
+
 	// RateLimitRPS is the sustained per-caller allowance in requests per
 	// second. Zero or less disables rate limiting entirely.
 	RateLimitRPS float64
@@ -145,6 +149,7 @@ func Load() (*Config, error) {
 		APIKeys:      env("GATEWAY_API_KEYS", ""),
 		AuthDisabled: envBool("GATEWAY_AUTH_DISABLED", false),
 		PolicyFile:   env("GATEWAY_POLICY_FILE", ""),
+		AuditLog:     env("GATEWAY_AUDIT_LOG", ""),
 
 		RateLimitRPS:   envFloat("GATEWAY_RATE_LIMIT_RPS", 10),
 		RateLimitBurst: envInt("GATEWAY_RATE_LIMIT_BURST", 20),

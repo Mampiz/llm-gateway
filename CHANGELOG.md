@@ -22,6 +22,9 @@ Notable changes to llm-gateway. Format follows
 - Personal data. With `mask`, the vendors of a team get placeholders instead of
   emails, IBANs, cards and Spanish identity numbers, and the client gets the values
   back in the answer.
+- Audit log. `GATEWAY_AUDIT_LOG` writes one JSON line per request with the caller, the
+  team, the models, the tools, the tokens, the cost and the reason of a refusal, and
+  never the content.
 
 ### Changed
 

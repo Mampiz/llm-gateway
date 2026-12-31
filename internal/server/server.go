@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	"github.com/Mampiz/llm-gateway/internal/audit"
 	"github.com/Mampiz/llm-gateway/internal/auth"
 	"github.com/Mampiz/llm-gateway/internal/budget"
 	"github.com/Mampiz/llm-gateway/internal/cache"
@@ -39,6 +40,9 @@ type Server struct {
 
 	// ledger holds what the teams with a budget have spent.
 	ledger *budget.Ledger
+
+	// audit gets a record of every request. Nil means that nobody keeps one.
+	audit *audit.Log
 
 	// router resolves a model to the ordered providers that may serve it and
 	// owns the retry policy and the circuit breakers.
@@ -116,6 +120,12 @@ func (s *Server) WithAuth(keys auth.Store) *Server {
 func (s *Server) WithPolicy(p *policy.Policy, ledger *budget.Ledger) *Server {
 	s.policy = p
 	s.ledger = ledger
+	return s
+}
+
+// WithAudit writes a record of every request to a log. Passing nil writes none.
+func (s *Server) WithAudit(log *audit.Log) *Server {
+	s.audit = log
 	return s
 }
 
@@ -206,7 +216,7 @@ func (s *Server) Handler() http.Handler {
 	// Order matters: authenticate first so the limiter can meter a caller
 	// rather than an address.
 	mux.Handle("POST /v1/chat/completions",
-		s.requireAuth(s.rateLimit(http.HandlerFunc(s.handleChatCompletions))))
+		s.audited(s.requireAuth(s.rateLimit(http.HandlerFunc(s.handleChatCompletions)))))
 
 	return chain(mux,
 		recoverer(s.logger), // outermost: catches panics from everything below

@@ -164,6 +164,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		if !ok {
 			// The header tells a well-behaved client how to authenticate
 			// rather than leaving it to guess.
+			auditOf(r).Refused = "key"
 			w.Header().Set("WWW-Authenticate", `Bearer realm="llm-gateway"`)
 			writeError(w, http.StatusUnauthorized, "invalid_request_error",
 				"missing or malformed Authorization header, want: Bearer <key>")
@@ -172,6 +173,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 
 		key, found := s.keys.Lookup(secret)
 		if !found {
+			auditOf(r).Refused = "key"
 			// Deliberately identical wording for an unknown key and a
 			// malformed one at the log level, and no echo of what was sent.
 			s.logger.Warn("rejected an unknown API key",
@@ -182,7 +184,12 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey, key.Name)))
+		r = r.WithContext(context.WithValue(r.Context(), callerKey, key.Name))
+		auditOf(r).Caller = key.Name
+		if team := s.teamOf(r); team != nil {
+			auditOf(r).Team = team.Name
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

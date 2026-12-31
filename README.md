@@ -97,7 +97,7 @@ git clone https://github.com/Mampiz/llm-gateway.git && cd llm-gateway
 </p>
 
 Go and nothing else. No API key, no vendor network access, no database. It
-builds, runs both test suites, drives the real binary through 67 checks against
+builds, runs both test suites, drives the real binary through 70 checks against
 a fake upstream, and prints a working API key.
 
 ## What it does
@@ -271,6 +271,23 @@ number is not taken for a card. **It does not find names, postal addresses or ph
 numbers**, which have no shape to check. It lowers the risk and does not make a text
 anonymous.
 
+### Keeps a record of who did what
+
+With `GATEWAY_AUDIT_LOG=stdout`, or a file, every request leaves one line of JSON,
+the refused ones too:
+
+```json
+{"type":"audit","time":"2026-12-31T10:02:11Z","request_id":"9f2c...","remote":"10.0.3.7",
+ "caller":"bob","team":"research","model":"claude-opus-5-6","status":200,"outcome":"ok",
+ "duration_ms":2140,"provider":"anthropic","served_model":"claude-opus-5-6",
+ "tools":["search_orders"],"prompt_tokens":1800,"completion_tokens":420,
+ "cost_usd":0.0156,"masked":{"email":1}}
+```
+
+It answers who used which model, what it cost, which tools the model asked for, and
+who was refused and why. It never has the content of a conversation, nor the
+arguments of a tool.
+
 ### Caches, and collapses duplicates
 
 Off by default. `GATEWAY_CACHE_TTL` turns it on, and hits come back with
@@ -296,6 +313,7 @@ stored anything yet.
 | `llmgw_budget_spent_usd` / `_limit_usd` | how close each team is to its budget |
 | `llmgw_policy_refusals_total` | requests that the policy stopped, by team and reason |
 | `llmgw_masked_values_total` | personal data hidden from the vendors, by team and kind |
+| `llmgw_audit_failures_total` | requests missing from the audit log |
 | `llmgw_upstream_errors_total` | which vendor is failing, and with what status |
 | `llmgw_circuit_state` | which providers are out of rotation right now |
 | `llmgw_rate_limited_total` | refusals by the limiter |
@@ -331,6 +349,7 @@ them all with comments.
 | `GATEWAY_API_KEYS` | none | `name:secret` pairs, comma separated |
 | `GATEWAY_AUTH_DISABLED` | `false` | explicit opt-out, local development only |
 | `GATEWAY_POLICY_FILE` | none | what each team may do; without it, every key may use every model |
+| `GATEWAY_AUDIT_LOG` | none | `stdout` or a file, for one record per request |
 | `GATEWAY_PROVIDER` | `mock` | fallback for models matching no prefix |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | none | enables that provider |
 | `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | vendor default | point at a compatible endpoint |
@@ -417,6 +436,7 @@ cmd/gateway         entrypoint: config, wiring, graceful shutdown
 cmd/fakeupstream    offline stand-in for both vendor APIs, SSE included
 internal/auth       gateway API keys, stored as digests
 internal/policy     what each team may do
+internal/audit      one record per request, without its content
 internal/mask       hides personal data and puts it back
 internal/budget     what each team has spent, in-process or in Redis
 internal/ratelimit  token bucket, in-process and Redis-backed

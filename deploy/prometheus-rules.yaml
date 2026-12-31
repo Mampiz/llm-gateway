@@ -39,6 +39,16 @@ spec:
               budget in the policy file, or look at llmgw_cost_usd_total for the
               model that spends it.
 
+        - alert: GatewayAuditIncomplete
+          expr: sum(increase(llmgw_audit_failures_total[5m])) > 0
+          labels:
+            severity: page
+          annotations:
+            summary: Requests are missing from the audit log
+            description: >-
+              The gateway goes on answering without a record. The disk is probably
+              full, or the file is gone.
+
         - alert: GatewayProviderCircuitOpen
           expr: llmgw_circuit_state > 0
           for: 2m
