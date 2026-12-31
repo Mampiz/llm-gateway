@@ -25,6 +25,8 @@ Notable changes to llm-gateway. Format follows
 - Audit log. `GATEWAY_AUDIT_LOG` writes one JSON line per request with the caller, the
   team, the models, the tools, the tokens, the cost and the reason of a refusal, and
   never the content.
+- Azure OpenAI. `azure/NAME` is a deployment of the resource in
+  `AZURE_OPENAI_ENDPOINT`, with a key or, in AKS, with the identity of the pod.
 
 ### Changed
 

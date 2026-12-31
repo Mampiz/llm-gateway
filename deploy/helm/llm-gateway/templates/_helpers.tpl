@@ -56,3 +56,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- printf "redis://%s-redis:6379/0" (include "llm-gateway.fullname" .) -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "llm-gateway.serviceAccountName" -}}
+{{- .Values.serviceAccount.name | default (include "llm-gateway.fullname" .) -}}
+{{- end -}}

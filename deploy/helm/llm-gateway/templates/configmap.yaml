@@ -26,6 +26,9 @@ data:
   GATEWAY_BREAKER_THRESHOLD: {{ .Values.config.breaker.threshold | quote }}
   GATEWAY_BREAKER_COOLDOWN: {{ .Values.config.breaker.cooldown | quote }}
 
+  {{- with .Values.config.azure.endpoint }}
+  AZURE_OPENAI_ENDPOINT: {{ . | quote }}
+  {{- end }}
   {{- if .Values.config.audit }}
   GATEWAY_AUDIT_LOG: stdout
   {{- end }}

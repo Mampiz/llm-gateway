@@ -290,6 +290,8 @@ GATEWAY_LOG_LEVEL=error \
 GATEWAY_API_KEYS="alice:gw_alicesmokekey,bob:gw_bobsmokekey,carol:gw_carolsmokekey,dora:gw_dorasmokekey" \
 GATEWAY_POLICY_FILE="$POLICY" \
 GATEWAY_AUDIT_LOG="$AUDIT" \
+AZURE_OPENAI_ENDPOINT="http://127.0.0.1:${FAKE_PORT}" \
+AZURE_OPENAI_API_KEY=smoke \
 OPENAI_API_KEY=sk-smoke \
 OPENAI_BASE_URL="http://127.0.0.1:${FAKE_PORT}/v1" \
   ./bin/gateway > /tmp/smoke-tm.log 2>&1 &
@@ -303,6 +305,8 @@ check "a model of the team -> 200"      200 "${ALICE[@]}" -d "$MOCK_REQ" "${TM}/
 check "a model of another team -> 403"  403 "${ALICE[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
 check "the other team -> 200"           200 "${BOB[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
 contains "the refusal is counted" 'llmgw_policy_refusals_total{reason="model",team="payments"} 1' "${TM}/metrics"
+contains "a deployment of Azure" "openai" "${BOB[@]}" -d "${GPT_REQ/gpt-4o-mini/azure/gpt-4o}" "${TM}/v1/chat/completions"
+check "that another team may not use" 403 "${ALICE[@]}" -d "${GPT_REQ/gpt-4o-mini/azure/gpt-4o}" "${TM}/v1/chat/completions"
 CAROL=(-H "Authorization: Bearer gw_carolsmokekey" -H "Content-Type: application/json")
 GPT_STREAM='{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"hi"}]}'
 check "a model without a price -> 403"  403 "${CAROL[@]}" -d "$MOCK_REQ" "${TM}/v1/chat/completions"

@@ -97,7 +97,7 @@ git clone https://github.com/Mampiz/llm-gateway.git && cd llm-gateway
 </p>
 
 Go and nothing else. No API key, no vendor network access, no database. It
-builds, runs both test suites, drives the real binary through 70 checks against
+builds, runs both test suites, drives the real binary through 72 checks against
 a fake upstream, and prints a working API key.
 
 ## What it does
@@ -108,6 +108,7 @@ a fake upstream, and prints a working API key.
 |---|---|
 | `gpt-`, `o1-`, `o3-`, `o4-`, `chatgpt-` | OpenAI |
 | `claude-` | Anthropic |
+| `azure/` | Azure OpenAI, where `azure/NAME` is the deployment `NAME` |
 | `mock-` | built-in fake, no key needed |
 
 Longer prefixes win, so a specific rule always beats a general one regardless of
@@ -119,6 +120,24 @@ Every provider package owns its translation, and none of that vocabulary is
 visible from outside it. Request fields the gateway does not model, such as
 `top_p` or `presence_penalty`, are forwarded to providers that understand them
 rather than rejected or silently dropped.
+
+### Reaches Azure OpenAI without a key
+
+Set `AZURE_OPENAI_ENDPOINT` and every deployment of the resource is a model:
+`azure/gpt-4o` is the deployment `gpt-4o`. The prefix is explicit because OpenAI may
+serve the same model, and then one can be the fallback of the other:
+
+```bash
+GATEWAY_FALLBACK_MODELS="azure/gpt-4o:gpt-4o"
+```
+
+With `AZURE_OPENAI_API_KEY` it uses that key. Without one, it uses the identity of its
+pod: AKS Workload Identity gives the pod a token, Microsoft Entra ID exchanges it for a
+short-lived one, and there is no secret to store, leak or rotate. The chart has the
+service account and the label for it, see [`deploy/README.md`](deploy/README.md).
+
+This part is tested against a local server that follows Microsoft's documentation, and
+not yet against a real Azure resource.
 
 ### Carries tool calls
 
@@ -352,6 +371,9 @@ them all with comments.
 | `GATEWAY_AUDIT_LOG` | none | `stdout` or a file, for one record per request |
 | `GATEWAY_PROVIDER` | `mock` | fallback for models matching no prefix |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | none | enables that provider |
+| `AZURE_OPENAI_ENDPOINT` | none | enables Azure OpenAI, `https://NAME.openai.azure.com` |
+| `AZURE_OPENAI_API_KEY` | none | without it, the identity of the pod |
+| `AZURE_OPENAI_SCOPE` | `https://ai.azure.com/.default` | what the token of the identity is for |
 | `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | vendor default | point at a compatible endpoint |
 | `GATEWAY_REQUEST_TIMEOUT` | `60s` | budget for one non-streaming answer |
 | `GATEWAY_RATE_LIMIT_RPS` / `_BURST` | `10` / `20` | per caller; `0` disables |
@@ -446,6 +468,7 @@ internal/server     routing, middleware, HTTP handlers, SSE writing
 internal/provider   the Provider interface, the canonical schema, the registry,
                     the fallback router and the circuit breaker
   ├── openai        OpenAI-compatible client, buffered and streaming
+  ├── azure         Azure OpenAI, with a key or with the identity of the pod
   ├── anthropic     Messages API client and its translation layer
   └── mock          offline fake provider
 deploy/             Helm chart, alerting rules, Grafana dashboard

@@ -17,6 +17,8 @@ secrets:
   existingSecret: ""
   openaiApiKey: ""
   anthropicApiKey: ""
+  # Only for a resource with keys. See config.azure for the way without them.
+  azureOpenaiApiKey: ""
   # name:secret pairs. Generate one with: docker run --rm IMAGE -genkey
   gatewayApiKeys: ""
 
@@ -26,6 +28,10 @@ config:
   provider: mock
 
   requestTimeout: 60s
+
+  azure:
+    # https://NAME.openai.azure.com. Its deployments are the models azure/NAME.
+    endpoint: ""
 
   # One JSON line per request in the output of the pod, without its content.
   audit: false
@@ -66,6 +72,21 @@ config:
 #     prices: # USD per million tokens, for the teams with a budget
 #       claude-opus-5-6: {input: 4, output: 20}
 policy: {}
+
+# With AKS Workload Identity the gateway needs no key for Azure OpenAI. Give the
+# identity the role "Cognitive Services OpenAI User" in the resource, and then:
+#
+#   serviceAccount:
+#     create: true
+#     annotations:
+#       azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+#   podLabels:
+#     azure.workload.identity/use: "true"
+serviceAccount:
+  create: false
+  name: ""          # defaults to the name of the release when created
+  annotations: {}
+podLabels: {}
 
 # Redis backs the rate limiter and the cache. Without it both are per instance,
 # which means N replicas allow N times the intended rate.

@@ -17,6 +17,7 @@ func clearEnv(t *testing.T) {
 		"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_MAX_TOKENS",
 		"GATEWAY_STREAM_IDLE_TIMEOUT", "GATEWAY_STREAM_HEARTBEAT",
 		"GATEWAY_API_KEYS", "GATEWAY_AUTH_DISABLED",
+		"AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_FEDERATED_TOKEN_FILE",
 	} {
 		t.Setenv(k, "")
 	}
@@ -249,5 +250,30 @@ func TestLoad_AllowsZeroWhereItMeansOff(t *testing.T) {
 	}
 	if cfg.RateLimitRPS != 0 {
 		t.Errorf("RateLimitRPS = %v, want 0", cfg.RateLimitRPS)
+	}
+}
+
+func TestLoad_Azure(t *testing.T) {
+	const endpoint = "https://ci.openai.azure.com"
+	identity := map[string]string{"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c", "AZURE_FEDERATED_TOKEN_FILE": "/f"}
+	for name, tc := range map[string]struct {
+		set  map[string]string
+		fine bool
+	}{
+		"a key":                     {map[string]string{"AZURE_OPENAI_API_KEY": "k"}, true},
+		"the identity of the pod":   {identity, true},
+		"nothing to prove who asks": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv("GATEWAY_PROVIDER", "azure")
+			t.Setenv("AZURE_OPENAI_ENDPOINT", endpoint)
+			for k, v := range tc.set {
+				t.Setenv(k, v)
+			}
+			if _, err := Load(); (err == nil) != tc.fine {
+				t.Errorf("Load() = %v", err)
+			}
+		})
 	}
 }

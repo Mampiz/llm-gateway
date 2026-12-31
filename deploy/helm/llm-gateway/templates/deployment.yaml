@@ -22,7 +22,13 @@ spec:
         {{- end }}
       labels:
         {{- include "llm-gateway.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
+      {{- if or .Values.serviceAccount.create .Values.serviceAccount.name }}
+      serviceAccountName: {{ include "llm-gateway.serviceAccountName" . }}
+      {{- end }}
       # Streams are told to wind up on SIGTERM and the gateway waits 20s for
       # the rest. A shorter grace period sends SIGKILL mid-drain and cuts
       # every in-flight answer.
