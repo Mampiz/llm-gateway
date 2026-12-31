@@ -43,7 +43,9 @@ func (s *Server) refusal(team *policy.Team, model string) string {
 // permit answers a request that the policy does not allow, and reports whether
 // it does.
 func (s *Server) permit(w http.ResponseWriter, r *http.Request, team *policy.Team, model string) bool {
-	switch reason := s.refusal(team, model); reason {
+	reason := s.refusal(team, model)
+	auditOf(r).Refused = reason
+	switch reason {
 	case "":
 	case "price":
 		s.metrics.Refused(team.Name, reason)
@@ -64,6 +66,7 @@ func (s *Server) permit(w http.ResponseWriter, r *http.Request, team *policy.Tea
 	if spent < team.Budget.Limit() {
 		return true
 	}
+	auditOf(r).Refused = "budget"
 	s.metrics.Refused(team.Name, "budget")
 	// The status and the type that OpenAI uses for an account without credit.
 	// Its clients retry a 429 unless this header says that it is of no use.
@@ -78,6 +81,8 @@ func (s *Server) permit(w http.ResponseWriter, r *http.Request, team *policy.Tea
 // charge records what a request cost, in the metrics and in the budget of the
 // team. A model without a price costs nothing that anybody can count.
 func (s *Server) charge(r *http.Request, model string, usage provider.Usage) {
+	record := auditOf(r)
+	record.PromptTokens, record.CompletionTokens = usage.PromptTokens, usage.CompletionTokens
 	team := s.teamOf(r)
 	if team == nil {
 		return
@@ -87,7 +92,9 @@ func (s *Server) charge(r *http.Request, model string, usage provider.Usage) {
 		return
 	}
 	cost := price.Cost(usage.PromptTokens, usage.CompletionTokens)
-	s.metrics.Cost(team.Name, model, cost.Dollars())
+	usd := cost.Dollars()
+	record.CostUSD = &usd
+	s.metrics.Cost(team.Name, model, usd)
 	if team.Budget != nil {
 		s.addToBudget(r, team, cost)
 	}

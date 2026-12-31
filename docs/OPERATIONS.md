@@ -118,6 +118,25 @@ things change with more than one:
 - **Circuits stay per instance.** A provider failing for one replica does not
   take it away from the others, which is intentional.
 
+## Audit log
+
+One JSON line per request. Some questions it answers, from a file:
+
+```bash
+# What each team has spent, by model
+jq -s 'group_by([.team, .served_model]) | map({team: .[0].team, model: .[0].served_model, usd: (map(.cost_usd // 0) | add)})' audit.log
+
+# Who was refused, and why
+jq -r 'select(.refused) | [.time, .caller, .remote, .refused, .model] | @tsv' audit.log
+
+# Every request in which a model asked for a tool
+jq -c 'select(.tools | index("refund"))' audit.log
+```
+
+An estimated cost has `"estimated": true`. The file has the names of the callers and
+their addresses, so it needs an owner and a time to live. The gateway only adds to it:
+rotate it with `copytruncate`, or use `stdout` and let the platform do it.
+
 ## Credentials
 
 Client keys are `name:secret` pairs in `GATEWAY_API_KEYS`, held only as SHA-256

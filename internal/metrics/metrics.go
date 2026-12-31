@@ -39,6 +39,7 @@ type Metrics struct {
 	tokens     *prometheus.CounterVec
 	upstream   *prometheus.CounterVec
 	rateLimit  prometheus.Counter
+	audit      prometheus.Counter
 	refused    *prometheus.CounterVec
 	cost       *prometheus.CounterVec
 	masked     *prometheus.CounterVec
@@ -94,6 +95,11 @@ func New(reg prometheus.Registerer) *Metrics {
 			// unbounded, attacker-controlled dimension into the metric.
 		}),
 
+		audit: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "llmgw_audit_failures_total",
+			Help: "Requests that are missing from the audit log because it could not be written.",
+		}),
+
 		refused: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "llmgw_policy_refusals_total",
 			Help: "Requests refused by the policy of a team, by reason.",
@@ -123,7 +129,7 @@ func New(reg prometheus.Registerer) *Metrics {
 
 	reg.MustRegister(
 		m.requests, m.duration, m.firstToken, m.tokens,
-		m.upstream, m.rateLimit, m.refused, m.cost, m.masked, m.circuits, m.inFlight,
+		m.upstream, m.rateLimit, m.audit, m.refused, m.cost, m.masked, m.circuits, m.inFlight,
 	)
 	return m
 }
@@ -225,6 +231,9 @@ func (m *Metrics) UpstreamError(provider string, status int) {
 
 // RateLimited records a refusal by the limiter.
 func (m *Metrics) RateLimited() { m.rateLimit.Inc() }
+
+// AuditFailed records a request that is missing from the audit log.
+func (m *Metrics) AuditFailed() { m.audit.Inc() }
 
 // Refused records a request that the policy of a team does not allow.
 func (m *Metrics) Refused(team, reason string) { m.refused.WithLabelValues(team, reason).Inc() }

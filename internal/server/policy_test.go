@@ -53,6 +53,11 @@ func (a *asked) ChatStream(_ context.Context, req provider.ChatRequest) (provide
 // in one that may use everything.
 func withTeams(t *testing.T, p provider.Provider, fallbacks map[string][]string, c cache.Cache) http.Handler {
 	t.Helper()
+	return teamServer(t, p, fallbacks, c).Handler()
+}
+
+func teamServer(t *testing.T, p provider.Provider, fallbacks map[string][]string, c cache.Cache) *Server {
+	t.Helper()
 	keys, err := auth.NewStaticStore("alice:gw_alice_secret,bob:gw_bob_secret,carol:gw_carol_secret,dora:gw_dora_secret")
 	if err != nil {
 		t.Fatal(err)
@@ -83,8 +88,7 @@ prices:
 		WithAuth(keys).
 		WithPolicy(teams, budget.NewMemory()).
 		WithCache(c, time.Minute, "shared").
-		WithFallback(fallbacks, provider.RetryPolicy{Attempts: 1}, provider.BreakerConfig{}).
-		Handler()
+		WithFallback(fallbacks, provider.RetryPolicy{Attempts: 1}, provider.BreakerConfig{})
 }
 
 func ask(h http.Handler, who, model string, stream bool) *httptest.ResponseRecorder {

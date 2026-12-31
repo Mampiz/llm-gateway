@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Mampiz/llm-gateway/internal/audit"
 	"github.com/Mampiz/llm-gateway/internal/auth"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -109,6 +110,14 @@ func run() error {
 	}
 	defer func() { _ = ledger.Close() }()
 
+	var trail *audit.Log
+	if cfg.AuditLog != "" {
+		if trail, err = audit.Open(cfg.AuditLog); err != nil {
+			return fmt.Errorf("opening the audit log: %w", err)
+		}
+		defer func() { _ = trail.Close() }()
+	}
+
 	fallbacks, err := provider.ParseFallbacks(cfg.FallbackModels)
 	if err != nil {
 		return fmt.Errorf("parsing GATEWAY_FALLBACK_MODELS: %w", err)
@@ -138,6 +147,7 @@ func run() error {
 	gw := server.New(reg, logger, cfg.RequestTimeout, version).
 		WithAuth(keys).
 		WithPolicy(rules, ledger).
+		WithAudit(trail).
 		WithCache(responses, cfg.CacheTTL, cfg.CacheScope).
 		WithMetrics(m, metricsHandler).
 		WithRateLimiter(limiter).

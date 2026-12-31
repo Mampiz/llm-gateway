@@ -275,6 +275,7 @@ echo
 echo "== teams =="
 TM_PORT=$((GW_PORT + 3))
 POLICY=$(mktemp)
+AUDIT=$(mktemp)
 cat > "$POLICY" <<'YAML'
 teams:
   payments: {keys: [alice], models: ["mock-*"]}
@@ -288,6 +289,7 @@ GATEWAY_ADDR=":${TM_PORT}" \
 GATEWAY_LOG_LEVEL=error \
 GATEWAY_API_KEYS="alice:gw_alicesmokekey,bob:gw_bobsmokekey,carol:gw_carolsmokekey,dora:gw_dorasmokekey" \
 GATEWAY_POLICY_FILE="$POLICY" \
+GATEWAY_AUDIT_LOG="$AUDIT" \
 OPENAI_API_KEY=sk-smoke \
 OPENAI_BASE_URL="http://127.0.0.1:${FAKE_PORT}/v1" \
   ./bin/gateway > /tmp/smoke-tm.log 2>&1 &
@@ -315,7 +317,10 @@ contains "also in a stream"               "ana@example.com" "${DORA[@]}" -d "{\"
 contains "and what was hidden is counted" 'llmgw_masked_values_total{kind="email",team="support"} 2' "${TM}/metrics"
 contains "the cost by model" 'llmgw_cost_usd_total{model="gpt-4o-mini",team="intern"} 1.3' "${TM}/metrics"
 kill "$TM_PID" 2>/dev/null; wait "$TM_PID" 2>/dev/null
-rm -f "$POLICY"
+contains "the audit log has who paid" '"caller":"carol","team":"intern","model":"gpt-4o-mini","status":200,"outcome":"ok"' "file://$AUDIT"
+contains "and who was refused" '"caller":"alice","team":"payments","model":"gpt-4o-mini","refused":"model","status":403' "file://$AUDIT"
+absent   "and not what was said" 'ana@example.com' "file://$AUDIT"
+rm -f "$POLICY" "$AUDIT"
 
 echo
 if [ "$fail" -eq 0 ]; then

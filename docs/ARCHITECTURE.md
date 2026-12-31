@@ -12,7 +12,7 @@ flowchart LR
 
     subgraph GW[llm-gateway]
         direction TB
-        MW[recover → request id → log] --> AU[authenticate]
+        MW[recover → request id → log → audit] --> AU[authenticate]
         AU --> RL[rate limit]
         RL --> H[handler:<br/>validate, capture extras]
         H --> PO[policy of the team:<br/>model, budget, personal data]
@@ -33,6 +33,7 @@ The order of the middleware is not arbitrary:
   or a clean abort rather than a dangling connection.
 - **request id** comes before logging, so every line about a request can be
   tied to it.
+- **audit** is outside the authentication, so a refused key leaves a record.
 - **authenticate** precedes **rate limit**, because a bucket has to be keyed on
   a caller. Keying it on an address would make everyone behind one NAT share an
   allowance, and let anyone who changes address get a fresh one.

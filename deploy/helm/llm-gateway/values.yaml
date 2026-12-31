@@ -27,6 +27,9 @@ config:
 
   requestTimeout: 60s
 
+  # One JSON line per request in the output of the pod, without its content.
+  audit: false
+
   rateLimit:
     rps: 10
     burst: 20

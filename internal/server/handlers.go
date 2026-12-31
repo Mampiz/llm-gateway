@@ -65,6 +65,9 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	record := auditOf(r)
+	record.Model, record.Stream = req.Model, req.Stream
+
 	hidden := mask.New(nil)
 	if team := s.teamOf(r); team != nil {
 		if !s.permit(w, r, team, req.Model) {
@@ -77,6 +80,10 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		req = hide(req, hidden)
 		for kind, n := range hidden.Counts() {
 			s.metrics.Masked(team.Name, string(kind), n)
+			if record.Masked == nil {
+				record.Masked = make(map[string]int)
+			}
+			record.Masked[string(kind)] = n
 		}
 	}
 
@@ -100,9 +107,10 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			// Nobody waited for the answer. The vendor may charge for it all
 			// the same, and what is known of its cost is the question.
+			record.Estimated = true
 			s.charge(r, req.Model, estimate(req, 0))
 		}
-		s.metrics.RequestFinished(served.Provider, req.Model, outcomeFor(err), false, time.Since(started).Seconds())
+		s.finished(r, served, req.Model, outcomeFor(err), false, started)
 		s.recordUpstreamError(served.Provider, err)
 		s.writeProviderError(w, r, served.Provider, err)
 		return
@@ -112,19 +120,25 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// A misbehaving implementation returning neither would panic below, and
 	// the recoverer would turn a diagnosable bug into an opaque 500.
 	if resp == nil {
-		s.metrics.RequestFinished(served.Provider, req.Model, "error", false, time.Since(started).Seconds())
+		s.finished(r, served, req.Model, "error", false, started)
 		s.logger.Error("provider returned neither a response nor an error",
 			"provider", served.Provider, "request_id", RequestIDFrom(r.Context()))
 		writeError(w, http.StatusBadGateway, "upstream_error", "provider returned an empty response")
 		return
 	}
 
+	for _, choice := range resp.Choices {
+		for _, call := range choice.Message.ToolCalls {
+			record.Tools = append(record.Tools, call.Function.Name)
+		}
+	}
+
 	if cached {
 		w.Header().Set(cacheHeader, cacheHit)
-		s.metrics.RequestFinished(served.Provider, req.Model, "cache_hit", false, time.Since(started).Seconds())
+		s.finished(r, served, req.Model, "cache_hit", false, started)
 	} else {
 		w.Header().Set(cacheHeader, cacheMiss)
-		s.metrics.RequestFinished(served.Provider, req.Model, "ok", false, time.Since(started).Seconds())
+		s.finished(r, served, req.Model, "ok", false, started)
 		// Only a real call spends tokens. Counting a cache hit again would
 		// inflate the cost the dashboard reports.
 		s.metrics.Tokens(served.Provider, resp.Model, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)

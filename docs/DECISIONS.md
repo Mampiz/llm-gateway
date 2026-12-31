@@ -359,6 +359,25 @@ New `internal/mask` package, chosen by each team in the policy file.
 - If the model writes a placeholder in another way, such as `EMAIL_1` without the
   brackets, the client reads that.
 
+### Audit log
+
+New `internal/audit` package and one middleware around the API route.
+
+**Decisions**
+
+- **No content, ever.** There is no option for it. A log that support, security and
+  finance can read would undo the masking, and would hold more personal data than
+  the application itself.
+- **The names of the tools are in.** With agents, the question after an incident is
+  not only which model answered but what it tried to do.
+- **The middleware is outside the authentication**, so a wrong key also leaves a
+  record. It writes the record in a deferred call, so a panic does too.
+- **A full disk does not stop the answers.** It counts in
+  `llmgw_audit_failures_total`, which has an alert. If your rules say that nothing may
+  happen without a record, this is the decision to change.
+- **One line of JSON on the standard output.** In Kubernetes something already
+  collects it. `"type":"audit"` tells it apart from the other lines.
+
 ## Discarded ideas
 
 - **Semantic caching.** Listed as a bonus in the original plan. Needs an
