@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Mampiz/llm-gateway/internal/mask"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 )
 
@@ -45,7 +46,7 @@ var errDraining = errors.New("gateway is shutting down, the answer is incomplete
 
 // streamChatCompletions answers a streaming request by tunnelling the
 // provider's chunks to the client as Server-Sent Events.
-func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, req provider.ChatRequest) {
+func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, req provider.ChatRequest, hidden *mask.Mask) {
 	// Open the stream before touching the response. Until the first byte goes
 	// out the status is still ours to choose, so a provider that refuses to
 	// start can be reported as a proper HTTP error instead of an empty stream.
@@ -120,6 +121,7 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 		s.charge(r, served.Model, *usage)
 	}()
 	wantsUsage := asksForUsage(req)
+	real := newRestorer(hidden)
 
 	ch := make(chan provider.Chunk, 8)
 	errCh := make(chan error, 1)
@@ -159,6 +161,13 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 					writeSSEError(w, rc, err)
 					return
 				}
+				// Vendors close an answer with a reason. One that does not
+				// may still leave the end of the text waiting.
+				if frame := toStreamFrame(real.rest(provider.Chunk{Model: served.Model}), created); len(frame.Choices) > 0 {
+					if payload, err := json.Marshal(frame); err == nil {
+						writeSSE(w, rc, payload)
+					}
+				}
 				s.metrics.RequestFinished(served.Provider, req.Model, "ok", true, time.Since(started).Seconds())
 				s.metrics.CircuitStates(s.router.Breakers())
 				writeSSEDone(w, rc)
@@ -184,8 +193,8 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 
 			// The gateway always asks for the token count. A client that did
 			// not ask does not expect a frame with nothing else in it.
-			frame := toStreamFrame(chunk, created)
-			if len(frame.Choices) == 0 && !wantsUsage {
+			frame := toStreamFrame(real.chunk(chunk), created)
+			if len(frame.Choices) == 0 && (chunk.Usage == nil || !wantsUsage) {
 				continue
 			}
 

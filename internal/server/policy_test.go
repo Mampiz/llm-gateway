@@ -53,7 +53,7 @@ func (a *asked) ChatStream(_ context.Context, req provider.ChatRequest) (provide
 // in one that may use everything.
 func withTeams(t *testing.T, p provider.Provider, fallbacks map[string][]string, c cache.Cache) http.Handler {
 	t.Helper()
-	keys, err := auth.NewStaticStore("alice:gw_alice_secret,bob:gw_bob_secret,carol:gw_carol_secret")
+	keys, err := auth.NewStaticStore("alice:gw_alice_secret,bob:gw_bob_secret,carol:gw_carol_secret,dora:gw_dora_secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,7 @@ teams:
   payments: {keys: [alice], models: ["small-*"]}
   research: {keys: [bob], models: ["*"]}
   intern: {keys: [carol], models: ["*"], budget: {usd: 1, per: day}}
+  support: {keys: [dora], models: ["*"], mask: [email, iban, card, dni]}
 prices:
   "small-*": {input: 1000, output: 10000}
 `

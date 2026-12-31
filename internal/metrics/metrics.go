@@ -41,6 +41,7 @@ type Metrics struct {
 	rateLimit  prometheus.Counter
 	refused    *prometheus.CounterVec
 	cost       *prometheus.CounterVec
+	masked     *prometheus.CounterVec
 	circuits   *prometheus.GaugeVec
 	inFlight   prometheus.Gauge
 
@@ -104,6 +105,11 @@ func New(reg prometheus.Registerer) *Metrics {
 			Help: "What the answers cost in dollars, by team and model, with the prices of the policy.",
 		}, []string{labelTeam, labelModel}),
 
+		masked: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llmgw_masked_values_total",
+			Help: "Personal data hidden from the vendors, by team and kind.",
+		}, []string{labelTeam, "kind"}),
+
 		circuits: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "llmgw_circuit_state",
 			Help: "Circuit breaker state per provider: 0 closed, 1 open, 2 half-open.",
@@ -117,7 +123,7 @@ func New(reg prometheus.Registerer) *Metrics {
 
 	reg.MustRegister(
 		m.requests, m.duration, m.firstToken, m.tokens,
-		m.upstream, m.rateLimit, m.refused, m.cost, m.circuits, m.inFlight,
+		m.upstream, m.rateLimit, m.refused, m.cost, m.masked, m.circuits, m.inFlight,
 	)
 	return m
 }
@@ -226,6 +232,11 @@ func (m *Metrics) Refused(team, reason string) { m.refused.WithLabelValues(team,
 // Cost records what an answer cost a team.
 func (m *Metrics) Cost(team, model string, usd float64) {
 	m.cost.WithLabelValues(team, m.model(model)).Add(usd)
+}
+
+// Masked records personal data that a vendor did not get to see.
+func (m *Metrics) Masked(team, kind string, n int) {
+	m.masked.WithLabelValues(team, kind).Add(float64(n))
 }
 
 // CircuitStates publishes the state of every known circuit.

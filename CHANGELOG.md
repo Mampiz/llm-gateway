@@ -19,6 +19,9 @@ Notable changes to llm-gateway. Format follows
 - Budgets. A team can have a limit in dollars per day or per month, with the prices
   in the policy file. `llmgw_cost_usd_total`, `llmgw_budget_spent_usd` and
   `llmgw_budget_limit_usd` show the spending, and there is an alert at 80%.
+- Personal data. With `mask`, the vendors of a team get placeholders instead of
+  emails, IBANs, cards and Spanish identity numbers, and the client gets the values
+  back in the answer.
 
 ### Changed
 

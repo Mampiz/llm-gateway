@@ -97,7 +97,7 @@ git clone https://github.com/Mampiz/llm-gateway.git && cd llm-gateway
 </p>
 
 Go and nothing else. No API key, no vendor network access, no database. It
-builds, runs both test suites, drives the real binary through 64 checks against
+builds, runs both test suites, drives the real binary through 67 checks against
 a fake upstream, and prints a working API key.
 
 ## What it does
@@ -242,6 +242,35 @@ already started, so a team can go over by what it had in flight.
 It is a limit, not an invoice: it does not know about discounts or cached prompts,
 and counts those at the full price.
 
+### Hides personal data from the vendors
+
+A team can list the personal data that must not leave: `email`, `iban`, `card` and
+`dni`, the Spanish identity number.
+
+```yaml
+teams:
+  support:
+    keys: [dora]
+    models: ["*"]
+    mask: [email, iban, card, dni]
+```
+
+| Who | Reads |
+|---|---|
+| the client writes | `Tell ana@example.com that ES91 2100 0418 4502 0005 1332 is wrong` |
+| the vendor gets | `Tell [EMAIL_1] that [IBAN_1] is wrong` |
+| the vendor answers | `Dear [EMAIL_1], your account [IBAN_1]...` |
+| the client reads | `Dear ana@example.com, your account ES91 2100 0418 4502 0005 1332...` |
+
+It covers the messages, the arguments and results of tools, and the extra fields
+such as `user`. In a stream, the gateway holds back only what may be the start of a
+placeholder. The cache has placeholders too, so it stores no personal data.
+
+Accounts, cards and identity numbers must pass their control digit, so an order
+number is not taken for a card. **It does not find names, postal addresses or phone
+numbers**, which have no shape to check. It lowers the risk and does not make a text
+anonymous.
+
 ### Caches, and collapses duplicates
 
 Off by default. `GATEWAY_CACHE_TTL` turns it on, and hits come back with
@@ -266,6 +295,7 @@ stored anything yet.
 | `llmgw_cost_usd_total` | dollars, by team and model |
 | `llmgw_budget_spent_usd` / `_limit_usd` | how close each team is to its budget |
 | `llmgw_policy_refusals_total` | requests that the policy stopped, by team and reason |
+| `llmgw_masked_values_total` | personal data hidden from the vendors, by team and kind |
 | `llmgw_upstream_errors_total` | which vendor is failing, and with what status |
 | `llmgw_circuit_state` | which providers are out of rotation right now |
 | `llmgw_rate_limited_total` | refusals by the limiter |
@@ -387,6 +417,7 @@ cmd/gateway         entrypoint: config, wiring, graceful shutdown
 cmd/fakeupstream    offline stand-in for both vendor APIs, SSE included
 internal/auth       gateway API keys, stored as digests
 internal/policy     what each team may do
+internal/mask       hides personal data and puts it back
 internal/budget     what each team has spent, in-process or in Redis
 internal/ratelimit  token bucket, in-process and Redis-backed
 internal/cache      response cache, in-process and Redis-backed

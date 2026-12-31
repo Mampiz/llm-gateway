@@ -69,19 +69,20 @@ func TestPriceOf(t *testing.T) {
 func TestParse_Refuses(t *testing.T) {
 	keys := []string{"alice"}
 	for name, tc := range map[string]struct{ file, want string }{
-		"an empty file":           {"", "no teams"},
-		"a misspelled field":      {"teams: {a: {keys: [alice], model: [x]}}", "field model not found"},
-		"a team without models":   {"teams: {a: {keys: [alice]}}", `team "a" has no models`},
-		"an empty team":           {"teams: {a: }", `team "a" is empty`},
-		"a broken pattern":        {"teams: {a: {keys: [alice], models: ['[']}}", "not a valid pattern"},
-		"a key without a team":    {"teams: {a: {models: [x]}}", "key number 1 has no team"},
-		"a key that is not there": {"teams: {a: {keys: [alice, eve], models: [x]}}", `the key "eve", which does not exist`},
-		"a budget of nothing":     {"teams: {a: {keys: [alice], models: [x], budget: {per: day}}}\nprices: {x: {input: 1, output: 1}}", "more than 0 usd"},
-		"a budget per week":       {"teams: {a: {keys: [alice], models: [x], budget: {usd: 1, per: week}}}\nprices: {x: {input: 1, output: 1}}", "per day or per month"},
-		"a budget and no prices":  {"teams: {a: {keys: [alice], models: [x], budget: {usd: 1, per: day}}}", "no prices to count it with"},
-		"half a price":            {"teams: {a: {keys: [alice], models: [x]}}\nprices: {x: {input: 1}}", "needs an input and an output price"},
-		"a negative price":        {"teams: {a: {keys: [alice], models: [x]}}\nprices: {x: {input: 1, output: -1}}", "needs an input and an output price"},
-		"a key in two teams":      {"teams: {a: {keys: [alice], models: [x]}, b: {keys: [alice], models: [x]}}", `key "alice" is in the teams`},
+		"an empty file":              {"", "no teams"},
+		"a misspelled field":         {"teams: {a: {keys: [alice], model: [x]}}", "field model not found"},
+		"a team without models":      {"teams: {a: {keys: [alice]}}", `team "a" has no models`},
+		"an empty team":              {"teams: {a: }", `team "a" is empty`},
+		"a broken pattern":           {"teams: {a: {keys: [alice], models: ['[']}}", "not a valid pattern"},
+		"a key without a team":       {"teams: {a: {models: [x]}}", "key number 1 has no team"},
+		"a key that is not there":    {"teams: {a: {keys: [alice, eve], models: [x]}}", `the key "eve", which does not exist`},
+		"a mask that does not exist": {"teams: {a: {keys: [alice], models: [x], mask: [emial]}}", `nobody knows how to mask "emial"`},
+		"a budget of nothing":        {"teams: {a: {keys: [alice], models: [x], budget: {per: day}}}\nprices: {x: {input: 1, output: 1}}", "more than 0 usd"},
+		"a budget per week":          {"teams: {a: {keys: [alice], models: [x], budget: {usd: 1, per: week}}}\nprices: {x: {input: 1, output: 1}}", "per day or per month"},
+		"a budget and no prices":     {"teams: {a: {keys: [alice], models: [x], budget: {usd: 1, per: day}}}", "no prices to count it with"},
+		"half a price":               {"teams: {a: {keys: [alice], models: [x]}}\nprices: {x: {input: 1}}", "needs an input and an output price"},
+		"a negative price":           {"teams: {a: {keys: [alice], models: [x]}}\nprices: {x: {input: 1, output: -1}}", "needs an input and an output price"},
+		"a key in two teams":         {"teams: {a: {keys: [alice], models: [x]}, b: {keys: [alice], models: [x]}}", `key "alice" is in the teams`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := parse([]byte(tc.file), keys)

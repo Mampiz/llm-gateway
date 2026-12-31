@@ -19,6 +19,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Mampiz/llm-gateway/internal/budget"
+	"github.com/Mampiz/llm-gateway/internal/mask"
 )
 
 // Team is a group of API keys with the same rights.
@@ -34,6 +35,9 @@ type Team struct {
 
 	// Budget is what it may spend. Nil means that nobody set a limit.
 	Budget *Budget `yaml:"budget"`
+
+	// Mask is the personal data that the vendors must not see.
+	Mask []mask.Kind `yaml:"mask"`
 }
 
 // Budget is a limit on what a team spends in each period.
@@ -148,6 +152,11 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 		for _, pattern := range team.Models {
 			if _, err := path.Match(pattern, ""); err != nil {
 				problems = append(problems, fmt.Errorf("team %q: %q is not a valid pattern", name, pattern))
+			}
+		}
+		for _, kind := range team.Mask {
+			if !kind.Valid() {
+				problems = append(problems, fmt.Errorf("team %q: nobody knows how to mask %q, only %v", name, kind, mask.Kinds()))
 			}
 		}
 		if b := team.Budget; b != nil {
