@@ -59,6 +59,7 @@ config:
 #         keys: [alice, ci]
 #         models: ["claude-*", gpt-4o-mini]
 #         budget: {usd: 200, per: month}
+#         mask: [email, iban, card, dni] # hidden from the vendors
 #     prices: # USD per million tokens, for the teams with a budget
 #       claude-opus-5-6: {input: 4, output: 20}
 policy: {}

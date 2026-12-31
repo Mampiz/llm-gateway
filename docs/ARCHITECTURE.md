@@ -15,7 +15,8 @@ flowchart LR
         MW[recover → request id → log] --> AU[authenticate]
         AU --> RL[rate limit]
         RL --> H[handler:<br/>validate, capture extras]
-        H --> CA[cache + singleflight]
+        H --> PO[policy of the team:<br/>model, budget, personal data]
+        PO --> CA[cache + singleflight]
         CA --> RT[router:<br/>resolve, retry, fail over]
         RT --> BR[circuit breakers]
     end
@@ -35,6 +36,8 @@ The order of the middleware is not arbitrary:
 - **authenticate** precedes **rate limit**, because a bucket has to be keyed on
   a caller. Keying it on an address would make everyone behind one NAT share an
   allowance, and let anyone who changes address get a fresh one.
+- **policy** comes before the cache, so a team without a budget left or without
+  permission gets nothing from it, and what it stores has no personal data.
 - **cache** sits inside the limiter: a cached answer still costs the caller a
   token. Serving unlimited traffic from cache would let one client monopolise
   the gateway's own capacity.
@@ -154,6 +157,7 @@ skipped. Each is a smaller failure than the alternative.
 | Rate limit buckets | correct for one instance | Redis, via a Lua script |
 | Response cache | replicas miss each other's entries | Redis |
 | What each team has spent | correct for one instance, until it restarts | Redis, via a Lua script |
+| Personal data and its placeholders | in memory, while the request lasts | never |
 | Teams and prices | loaded at startup | n/a |
 | Circuit breakers | per instance, deliberately | n/a |
 | API keys | loaded at startup, as digests | n/a |

@@ -328,6 +328,37 @@ New `internal/budget` package, prices in the policy file, and three metrics.
 - Hidden reasoning is part of the usage that vendors report, but not of an
   estimate, which only sees the text.
 
+### Personal data
+
+New `internal/mask` package, chosen by each team in the policy file.
+
+**Decisions**
+
+- **Placeholders that come back, not asterisks.** With `***` the model cannot write
+  to the customer, and people turn off what gets in their way.
+- **Numbered by order of appearance.** The same value has the same placeholder in the
+  whole conversation, so the model can tell two people apart. As a conversation only
+  grows at the end, its beginning does not change and the vendor can still cache it.
+- **Only what can be checked.** An IBAN, a card and a DNI have a control digit. The
+  expressions take the longest candidate, and the control digit decides where it ends,
+  because people write numbers in groups and put other numbers after them.
+- **No model to find names.** It would add a second model to the path of every request,
+  with its own latency and its own mistakes. The README says what is not covered.
+- **Before the cache, not after.** The cache then has no personal data. It also means
+  that two people who ask the same about themselves share one answer, and each one
+  reads their own data.
+- **A stream holds back as little as possible.** Only the text from a `[` that may
+  still become one of the placeholders of this request.
+- **`provider_content` passes untouched.** The vendor signs it. What came through the
+  gateway has placeholders, but a client can put there whatever it wants.
+
+**Known limits**
+
+- The descriptions and schemas of the tools are not masked. They are written by a
+  developer, not by a customer.
+- If the model writes a placeholder in another way, such as `EMAIL_1` without the
+  brackets, the client reads that.
+
 ## Discarded ideas
 
 - **Semantic caching.** Listed as a bonus in the original plan. Needs an

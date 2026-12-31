@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mampiz/llm-gateway/internal/mask"
 	"github.com/Mampiz/llm-gateway/internal/provider"
 )
 
@@ -64,6 +65,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hidden := mask.New(nil)
 	if team := s.teamOf(r); team != nil {
 		if !s.permit(w, r, team, req.Model) {
 			return
@@ -71,10 +73,15 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(provider.WithModelFilter(r.Context(), func(model string) bool {
 			return s.refusal(team, model) == ""
 		}))
+		hidden = mask.New(team.Mask)
+		req = hide(req, hidden)
+		for kind, n := range hidden.Counts() {
+			s.metrics.Masked(team.Name, string(kind), n)
+		}
 	}
 
 	if req.Stream {
-		s.streamChatCompletions(w, r, req)
+		s.streamChatCompletions(w, r, req, hidden)
 		return
 	}
 
@@ -125,7 +132,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	s.metrics.CircuitStates(s.router.Breakers())
 
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, http.StatusOK, restore(resp, hidden))
 }
 
 // readBody reads the (already capped) request body and reports an empty one as
