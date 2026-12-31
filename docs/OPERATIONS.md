@@ -46,7 +46,12 @@ it runs out of patience.
 
 ### Clients see 429s that the vendor did not send
 
-That is this gateway's own limiter. `llmgw_rate_limited_total` counts them.
+With the type `insufficient_quota`, the team has spent its budget.
+`llmgw_policy_refusals_total{reason="budget"}` counts them. Raise the budget in the
+policy file, or wait for the date in the message.
+
+With the type `rate_limit_error`, it is this gateway's own limiter.
+`llmgw_rate_limited_total` counts them.
 Either the caller is genuinely over its allowance, or the limit is too tight:
 
 ```bash
@@ -87,7 +92,9 @@ callers never share an entry.
 | `histogram_quantile(0.95, rate(llmgw_stream_first_token_seconds_bucket[5m]))` | the latency users feel |
 | `rate(llmgw_rate_limited_total[5m])` | callers hitting the ceiling |
 | `llmgw_requests_in_flight` | concurrency, and the shape of a pile-up |
-| `sum by (provider) (rate(llmgw_tokens_total[1h]))` | spend, per vendor |
+| `sum by (provider) (rate(llmgw_tokens_total[1h]))` | tokens, per vendor |
+| `sum by (team, model) (increase(llmgw_cost_usd_total[1d]))` | dollars per day |
+| `max by (team) (llmgw_budget_spent_usd) / max by (team) (llmgw_budget_limit_usd)` | how much of each budget is gone |
 
 Ready-made rules are in [`deploy/prometheus-rules.yaml`](../deploy/prometheus-rules.yaml)
 and a dashboard in [`deploy/grafana-dashboard.json`](../deploy/grafana-dashboard.json).

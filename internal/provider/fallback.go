@@ -184,6 +184,13 @@ func (r *Router) attemptsFor(ctx context.Context, model string) ([]Attempt, erro
 // ErrAllProvidersFailed reports that every attempt was exhausted.
 var ErrAllProvidersFailed = errors.New("every provider failed")
 
+// Served says who answered a request. The model is the one that the provider was
+// asked for, which after a fallback is not the one that the caller wanted.
+type Served struct {
+	Provider string
+	Model    string
+}
+
 // Do runs fn against each attempt in turn until one succeeds.
 //
 // An attempt is retried in place while its error is retryable and the policy
@@ -193,21 +200,21 @@ var ErrAllProvidersFailed = errors.New("every provider failed")
 //
 // The generic parameter keeps one implementation serving both the buffered and
 // the streaming paths, which must fail over identically or the two diverge.
-func do[T any](ctx context.Context, r *Router, req ChatRequest, fn func(context.Context, Provider, ChatRequest) (T, error)) (T, string, error) {
+func do[T any](ctx context.Context, r *Router, req ChatRequest, fn func(context.Context, Provider, ChatRequest) (T, error)) (T, Served, error) {
 	var zero T
 
 	attempts, err := r.attemptsFor(ctx, req.Model)
 	if err != nil {
-		return zero, "", err
+		return zero, Served{}, err
 	}
 
 	var lastErr error
 	var skipped []string
 
 	for _, attempt := range attempts {
-		result, name, err, done := tryProvider(ctx, r, attempt, req, fn, &skipped)
+		result, err, done := tryProvider(ctx, r, attempt, req, fn, &skipped)
 		if done {
-			return result, name, err
+			return result, Served{Provider: attempt.Provider.Name(), Model: attempt.Model}, err
 		}
 		if err != nil {
 			lastErr = err
@@ -216,9 +223,9 @@ func do[T any](ctx context.Context, r *Router, req ChatRequest, fn func(context.
 
 	if lastErr == nil {
 		// Every provider was skipped by an open circuit.
-		return zero, "", fmt.Errorf("%w: %s", ErrAllProvidersFailed, strings.Join(skipped, ", "))
+		return zero, Served{}, fmt.Errorf("%w: %s", ErrAllProvidersFailed, strings.Join(skipped, ", "))
 	}
-	return zero, "", fmt.Errorf("%w: %w", ErrAllProvidersFailed, lastErr)
+	return zero, Served{}, fmt.Errorf("%w: %w", ErrAllProvidersFailed, lastErr)
 }
 
 // tryProvider runs one provider through the retry policy.
@@ -227,16 +234,16 @@ func do[T any](ctx context.Context, r *Router, req ChatRequest, fn func(context.
 // succeeded or because the failure is not one another provider could fix.
 // When done is false the returned error is the last one seen, for the caller
 // to keep as context if nothing else works.
-func tryProvider[T any](ctx context.Context, r *Router, attempt Attempt, req ChatRequest, fn func(context.Context, Provider, ChatRequest) (T, error), skipped *[]string) (result T, name string, err error, done bool) {
+func tryProvider[T any](ctx context.Context, r *Router, attempt Attempt, req ChatRequest, fn func(context.Context, Provider, ChatRequest) (T, error), skipped *[]string) (result T, err error, done bool) {
 	var zero T
 
-	name = attempt.Provider.Name()
+	name := attempt.Provider.Name()
 	breaker := r.breakerFor(name)
 
 	allowed, state := breaker.Allow()
 	if !allowed {
 		*skipped = append(*skipped, fmt.Sprintf("%s (circuit %s)", name, state))
-		return zero, name, nil, false
+		return zero, nil, false
 	}
 
 	// Half-open hands out exactly one probe slot, and several paths below
@@ -254,40 +261,40 @@ func tryProvider[T any](ctx context.Context, r *Router, attempt Attempt, req Cha
 		out, err := fn(ctx, attempt.Provider, call)
 		if err == nil {
 			breaker.Success()
-			return out, name, nil, true
+			return out, nil, true
 		}
 
 		// The caller giving up is not the provider's failure, and must not
 		// count against its circuit or trigger a fallback.
 		if ctx.Err() != nil {
-			return zero, name, err, true
+			return zero, err, true
 		}
 
 		var pErr *Error
 		if !errors.As(err, &pErr) || !pErr.Retryable() {
 			// A rejection on our side, not an outage. Do not blame the
 			// provider and do not ask anyone else the same question.
-			return zero, name, err, true
+			return zero, err, true
 		}
 
 		breaker.Failure()
 
 		if try == r.policy.Attempts {
-			return zero, name, err, false
+			return zero, err, false
 		}
 		select {
 		case <-time.After(r.policy.backoff(try)):
 		case <-ctx.Done():
-			return zero, name, ctx.Err(), true
+			return zero, ctx.Err(), true
 		}
 	}
 
-	return zero, name, nil, false
+	return zero, nil, false
 }
 
-// Chat runs a buffered completion through the fallback chain, reporting which
-// provider ended up serving it.
-func (r *Router) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, string, error) {
+// Chat runs a buffered completion through the fallback chain, reporting who
+// ended up serving it.
+func (r *Router) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, Served, error) {
 	return do(ctx, r, req, func(ctx context.Context, p Provider, req ChatRequest) (*ChatResponse, error) {
 		return p.Chat(ctx, req)
 	})
@@ -298,7 +305,7 @@ func (r *Router) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, stri
 // Only the failure to *start* can fail over: once frames have reached the
 // client the response is committed, and silently switching vendors mid-answer
 // would splice two different completions together.
-func (r *Router) ChatStream(ctx context.Context, req ChatRequest) (Stream, string, error) {
+func (r *Router) ChatStream(ctx context.Context, req ChatRequest) (Stream, Served, error) {
 	return do(ctx, r, req, func(ctx context.Context, p Provider, req ChatRequest) (Stream, error) {
 		return p.ChatStream(ctx, req)
 	})

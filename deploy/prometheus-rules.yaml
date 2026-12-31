@@ -26,6 +26,19 @@ spec:
               Check llmgw_upstream_errors_total for which provider and status,
               and /healthz for whether a circuit has opened.
 
+        - alert: GatewayBudgetAlmostSpent
+          expr: |
+            max by (team) (llmgw_budget_spent_usd)
+              / max by (team) (llmgw_budget_limit_usd) > 0.8
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.team }} has spent {{ $value | humanizePercentage }} of its budget"
+            description: >-
+              At 100% its requests get a 429 until the period ends. Raise the
+              budget in the policy file, or look at llmgw_cost_usd_total for the
+              model that spends it.
+
         - alert: GatewayProviderCircuitOpen
           expr: llmgw_circuit_state > 0
           for: 2m

@@ -330,3 +330,39 @@ func TestChatStream_CloseIsIdempotent(t *testing.T) {
 		t.Error("Next() = true after Close(), want false")
 	}
 }
+
+// Without this option the vendor does not say what a stream cost.
+func TestChatStream_AlwaysAsksForTheUsage(t *testing.T) {
+	for name, extra := range map[string]map[string]any{
+		"nothing asked":  nil,
+		"asked not to":   {"stream_options": map[string]any{"include_usage": false, "other": 1.0}},
+		"something else": {"top_p": 0.5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got map[string]any
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				streamHeaders(w)
+				sse(t, w, "[DONE]")
+			}))
+			defer srv.Close()
+
+			before := fmt.Sprint(extra)
+			s, err := New("k", srv.URL, nil).ChatStream(context.Background(), provider.ChatRequest{
+				Model: "gpt-4o-mini", Messages: []provider.Message{{Role: "user", Content: "hi"}}, Extra: extra,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = s.Close()
+
+			options, _ := got["stream_options"].(map[string]any)
+			if options["include_usage"] != true {
+				t.Errorf("stream_options = %v", got["stream_options"])
+			}
+			if fmt.Sprint(extra) != before {
+				t.Errorf("the request of the caller changed: %v", extra)
+			}
+		})
+	}
+}

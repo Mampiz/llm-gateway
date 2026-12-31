@@ -58,6 +58,9 @@ config:
 #       payments:
 #         keys: [alice, ci]
 #         models: ["claude-*", gpt-4o-mini]
+#         budget: {usd: 200, per: month}
+#     prices: # USD per million tokens, for the teams with a budget
+#       claude-opus-5-6: {input: 4, output: 20}
 policy: {}
 
 # Redis backs the rate limiter and the cache. Without it both are per instance,

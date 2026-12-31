@@ -86,8 +86,8 @@ func TestRouter_UsesThePrimaryWhenItWorks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat() failed: %v", err)
 	}
-	if served != "openai" {
-		t.Errorf("served by %q, want openai", served)
+	if served.Provider != "openai" {
+		t.Errorf("served by %q, want openai", served.Provider)
 	}
 	if resp.Model != "gpt-4o-mini" {
 		t.Errorf("model = %q, want the requested one untouched", resp.Model)
@@ -107,8 +107,8 @@ func TestRouter_RetriesTheSameProviderFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat() failed: %v", err)
 	}
-	if served != "openai" {
-		t.Errorf("served by %q, want the primary on its second attempt", served)
+	if served.Provider != "openai" {
+		t.Errorf("served by %q, want the primary on its second attempt", served.Provider)
 	}
 	if primary.count() != 2 {
 		t.Errorf("primary called %d times, want 2", primary.count())
@@ -128,8 +128,8 @@ func TestRouter_FallsBackAndRewritesTheModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat() failed: %v", err)
 	}
-	if served != "anthropic" {
-		t.Errorf("served by %q, want the fallback", served)
+	if served.Provider != "anthropic" {
+		t.Errorf("served by %q, want the fallback", served.Provider)
 	}
 	if resp.Model != "claude-sonnet-5" {
 		t.Errorf("model = %q, want it rewritten for the fallback provider", resp.Model)
@@ -207,13 +207,13 @@ func TestRouter_SkipsProvidersWithAnOpenCircuit(t *testing.T) {
 	// Two consecutive failures are enough to trip it, which one call reaches.
 	r := NewRouter(reg, fallbacks, fastPolicy(), BreakerConfig{Threshold: 2, Cooldown: time.Minute})
 
-	if _, served, err := r.Chat(context.Background(), chatReq()); err != nil || served != "anthropic" {
-		t.Fatalf("first call: served=%q err=%v, want the fallback to take over", served, err)
+	if _, served, err := r.Chat(context.Background(), chatReq()); err != nil || served.Provider != "anthropic" {
+		t.Fatalf("first call: served=%q err=%v, want the fallback to take over", served.Provider, err)
 	}
 	before := primary.count()
 
-	if _, served, err := r.Chat(context.Background(), chatReq()); err != nil || served != "anthropic" {
-		t.Fatalf("second call: served=%q err=%v", served, err)
+	if _, served, err := r.Chat(context.Background(), chatReq()); err != nil || served.Provider != "anthropic" {
+		t.Fatalf("second call: served=%q err=%v", served.Provider, err)
 	}
 	if primary.count() != before {
 		t.Errorf("the primary was called again with its circuit open: %d then %d", before, primary.count())
@@ -231,8 +231,8 @@ func TestRouter_StreamFailsOverTheSameWay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ChatStream() failed: %v", err)
 	}
-	if served != "anthropic" {
-		t.Errorf("served by %q, want the fallback: both paths must fail over identically", served)
+	if served.Provider != "anthropic" {
+		t.Errorf("served by %q, want the fallback: both paths must fail over identically", served.Provider)
 	}
 }
 

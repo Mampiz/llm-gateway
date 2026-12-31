@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Mampiz/llm-gateway/internal/auth"
+	"github.com/Mampiz/llm-gateway/internal/budget"
 	"github.com/Mampiz/llm-gateway/internal/cache"
 	"github.com/Mampiz/llm-gateway/internal/policy"
 	"github.com/Mampiz/llm-gateway/internal/provider"
@@ -25,6 +26,9 @@ type asked struct {
 	name   string
 	broken string
 	models []string
+
+	usage  provider.Usage
+	chunks []provider.Chunk // what a stream brings, if any
 }
 
 func (a *asked) Name() string { return a.name }
@@ -34,11 +38,14 @@ func (a *asked) Chat(_ context.Context, req provider.ChatRequest) (*provider.Cha
 	if req.Model == a.broken {
 		return nil, &provider.Error{Provider: a.name, StatusCode: 503, Message: "down"}
 	}
-	return &provider.ChatResponse{Model: req.Model}, nil
+	return &provider.ChatResponse{Model: req.Model, Usage: a.usage}, nil
 }
 
 func (a *asked) ChatStream(_ context.Context, req provider.ChatRequest) (provider.Stream, error) {
 	a.models = append(a.models, req.Model)
+	if a.chunks != nil {
+		return &listStream{chunks: a.chunks}, nil
+	}
 	return nil, &provider.Error{Provider: a.name, StatusCode: 503, Message: "down"}
 }
 
@@ -46,7 +53,7 @@ func (a *asked) ChatStream(_ context.Context, req provider.ChatRequest) (provide
 // in one that may use everything.
 func withTeams(t *testing.T, p provider.Provider, fallbacks map[string][]string, c cache.Cache) http.Handler {
 	t.Helper()
-	keys, err := auth.NewStaticStore("alice:gw_alice_secret,bob:gw_bob_secret")
+	keys, err := auth.NewStaticStore("alice:gw_alice_secret,bob:gw_bob_secret,carol:gw_carol_secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +62,9 @@ func withTeams(t *testing.T, p provider.Provider, fallbacks map[string][]string,
 teams:
   payments: {keys: [alice], models: ["small-*"]}
   research: {keys: [bob], models: ["*"]}
+  intern: {keys: [carol], models: ["*"], budget: {usd: 1, per: day}}
+prices:
+  "small-*": {input: 1000, output: 10000}
 `
 	if err := os.WriteFile(file, []byte(rules), 0o600); err != nil {
 		t.Fatal(err)
@@ -70,7 +80,7 @@ teams:
 	}
 	return New(reg, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Second, "test").
 		WithAuth(keys).
-		WithPolicy(teams).
+		WithPolicy(teams, budget.NewMemory()).
 		WithCache(c, time.Minute, "shared").
 		WithFallback(fallbacks, provider.RetryPolicy{Attempts: 1}, provider.BreakerConfig{}).
 		Handler()
@@ -147,5 +157,102 @@ func TestPolicy_KeepsTheCacheOfEachTeam(t *testing.T) {
 	}
 	if rec := ask(h, "alice", "small-1", false); rec.Code == http.StatusOK {
 		t.Errorf("alice got the answer of bob: %s", rec.Body)
+	}
+}
+
+// listStream brings the chunks it was given.
+type listStream struct {
+	chunks []provider.Chunk
+	next   int
+}
+
+func (l *listStream) Next() bool              { l.next++; return l.next <= len(l.chunks) }
+func (l *listStream) Current() provider.Chunk { return l.chunks[l.next-1] }
+func (l *listStream) Err() error              { return nil }
+func (l *listStream) Close() error            { return nil }
+
+// The budget of carol is 1 USD. With the prices of the test, 100 tokens in and
+// 50 out cost 0.60.
+var sixtyCents = provider.Usage{PromptTokens: 100, CompletionTokens: 50, TotalTokens: 150}
+
+func TestBudget_StopsTheTeamWhenItIsSpent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stream bool
+		vendor asked
+	}{
+		"buffered": {false, asked{usage: sixtyCents}},
+		"streamed": {true, asked{chunks: []provider.Chunk{{Content: "hi"}, {FinishReason: "stop"}, {Usage: &sixtyCents}}}},
+		// 0.60 USD at a token every three bytes of the answer.
+		"streamed, and the vendor never says what it cost": {true, asked{chunks: []provider.Chunk{{Content: strings.Repeat("a", 180)}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			vendor := tc.vendor
+			vendor.name = "vendor"
+			h := withTeams(t, &vendor, nil, nil)
+			for i := range 2 {
+				if rec := ask(h, "carol", "small-1", tc.stream); rec.Code != http.StatusOK {
+					t.Fatalf("request %d: status = %d (%s)", i+1, rec.Code, rec.Body)
+				}
+			}
+			rec := ask(h, "carol", "small-1", tc.stream)
+			if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "insufficient_quota") {
+				t.Errorf("with 1.20 of 1 USD spent: status = %d (%s)", rec.Code, rec.Body)
+			}
+			if got := rec.Header().Get("X-Should-Retry"); got != "false" {
+				t.Errorf("X-Should-Retry = %q, and clients would insist", got)
+			}
+			if len(vendor.models) != 2 {
+				t.Errorf("the vendor was asked %d times, want 2", len(vendor.models))
+			}
+			if rec := ask(h, "alice", "small-1", tc.stream); rec.Code != http.StatusOK {
+				t.Errorf("another team pays for it: status = %d", rec.Code)
+			}
+		})
+	}
+}
+
+func TestBudget_NeedsAPrice(t *testing.T) {
+	p := &asked{name: "vendor", broken: "small-1"}
+	h := withTeams(t, p, map[string][]string{"small-1": {"big-1"}}, nil)
+	if rec := ask(h, "carol", "big-1", false); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "no price") {
+		t.Errorf("status = %d (%s)", rec.Code, rec.Body)
+	}
+	if rec := ask(h, "carol", "small-1", false); rec.Code == http.StatusOK {
+		t.Error("a fallback reached a model without a price")
+	}
+	if rec := ask(h, "bob", "big-1", false); rec.Code != http.StatusOK {
+		t.Errorf("a team without a budget does not need prices: status = %d", rec.Code)
+	}
+}
+
+// The cost is the one of the model that answered.
+func TestBudget_CountsTheModelOfTheFallback(t *testing.T) {
+	p := &asked{name: "vendor", broken: "small-1", usage: sixtyCents}
+	h := withTeams(t, p, map[string][]string{"small-1": {"small-2"}}, cache.NewMemory(10))
+	for range 5 {
+		// Only the first one costs money: the others come from the cache.
+		if rec := ask(h, "carol", "small-1", false); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
+		}
+	}
+	if got := strings.Join(p.models, " "); got != "small-1 small-2" {
+		t.Errorf("models asked = %q", got)
+	}
+}
+
+func TestStream_OnlyShowsTheUsageToWhoAsks(t *testing.T) {
+	for _, asks := range []bool{false, true} {
+		p := &asked{name: "vendor", chunks: []provider.Chunk{{Content: "hi"}, {FinishReason: "stop"}, {Usage: &sixtyCents}}}
+		body := `{"model":"small-1","stream":true,"messages":[{"role":"user","content":"hi"}]`
+		if asks {
+			body += `,"stream_options":{"include_usage":true}`
+		}
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body+"}"))
+		req.Header.Set("Authorization", "Bearer gw_bob_secret")
+		rec := httptest.NewRecorder()
+		withTeams(t, p, nil, nil).ServeHTTP(rec, req)
+		if got := strings.Contains(rec.Body.String(), `"choices":[],"usage":{"prompt_tokens":100`); got != asks {
+			t.Errorf("asks=%v, and the frame with the usage is there: %v\n%s", asks, got, rec.Body)
+		}
 	}
 }

@@ -13,6 +13,11 @@ teams:
   research:
     keys: [bob]
     models: ["*"]
+    budget: {usd: 50, per: month}
+prices:
+  "claude-*": {input: 4, output: 20}
+  claude-haiku-5-5: {input: 0.1, output: 0.5}
+  local: {input: 0, output: 0}
 `
 
 func TestParse(t *testing.T) {
@@ -37,6 +42,30 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestPriceOf(t *testing.T) {
+	p, err := parse([]byte(valid), []string{"alice", "bob", "ci"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for model, want := range map[string]float64{
+		"claude-opus-5-6":  24,
+		"claude-haiku-5-5": 0.6,
+		"local":            0,
+	} {
+		price, ok := p.PriceOf(model)
+		if !ok {
+			t.Errorf("%s has no price", model)
+			continue
+		}
+		if got := price.Cost(1_000_000, 1_000_000).Dollars(); got != want {
+			t.Errorf("a million tokens each way of %s = %v USD, want %v", model, got, want)
+		}
+	}
+	if _, ok := p.PriceOf("gpt-4o"); ok {
+		t.Error("a model that is not in the file has a price")
+	}
+}
+
 func TestParse_Refuses(t *testing.T) {
 	keys := []string{"alice"}
 	for name, tc := range map[string]struct{ file, want string }{
@@ -47,6 +76,11 @@ func TestParse_Refuses(t *testing.T) {
 		"a broken pattern":        {"teams: {a: {keys: [alice], models: ['[']}}", "not a valid pattern"},
 		"a key without a team":    {"teams: {a: {models: [x]}}", "key number 1 has no team"},
 		"a key that is not there": {"teams: {a: {keys: [alice, eve], models: [x]}}", `the key "eve", which does not exist`},
+		"a budget of nothing":     {"teams: {a: {keys: [alice], models: [x], budget: {per: day}}}\nprices: {x: {input: 1, output: 1}}", "more than 0 usd"},
+		"a budget per week":       {"teams: {a: {keys: [alice], models: [x], budget: {usd: 1, per: week}}}\nprices: {x: {input: 1, output: 1}}", "per day or per month"},
+		"a budget and no prices":  {"teams: {a: {keys: [alice], models: [x], budget: {usd: 1, per: day}}}", "no prices to count it with"},
+		"half a price":            {"teams: {a: {keys: [alice], models: [x]}}\nprices: {x: {input: 1}}", "needs an input and an output price"},
+		"a negative price":        {"teams: {a: {keys: [alice], models: [x]}}\nprices: {x: {input: 1, output: -1}}", "needs an input and an output price"},
 		"a key in two teams":      {"teams: {a: {keys: [alice], models: [x]}, b: {keys: [alice], models: [x]}}", `key "alice" is in the teams`},
 	} {
 		t.Run(name, func(t *testing.T) {

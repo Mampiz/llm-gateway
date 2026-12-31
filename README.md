@@ -97,7 +97,7 @@ git clone https://github.com/Mampiz/llm-gateway.git && cd llm-gateway
 </p>
 
 Go and nothing else. No API key, no vendor network access, no database. It
-builds, runs both test suites, drives the real binary through 58 checks against
+builds, runs both test suites, drives the real binary through 64 checks against
 a fake upstream, and prints a working API key.
 
 ## What it does
@@ -209,6 +209,39 @@ The file has the names of the keys and no secrets, so it can live in Git and a
 new permission is a pull request. The gateway does not start with a key that has
 no team, a team with a key that does not exist, or a misspelled field.
 
+### Stops a team at its budget
+
+A team can have a budget in dollars, per day or per month. The prices are in the
+same file, per million tokens, because they change and because yours may not be
+the public ones:
+
+```yaml
+teams:
+  research:
+    keys: [bob]
+    models: ["claude-*"]
+    budget: {usd: 200, per: month}
+
+prices:
+  claude-opus-5-6: {input: 4, output: 20}
+  claude-sonnet-5-6: {input: 2, output: 10}
+```
+
+Once it is spent, the next request gets a 429 of type `insufficient_quota`, the
+one OpenAI uses for an account without credit. It never cuts an answer that has
+already started, so a team can go over by what it had in flight.
+
+- **Streams count too.** OpenAI only says what a stream used when asked, so the
+  gateway always asks. If a client leaves before the end, the gateway estimates
+  the cost from the text, a little high, so that leaving early is not a discount.
+- **A fallback costs what it costs.** The price is the one of the model that
+  answered, and a team with a budget never reaches a model without a price.
+- **Replicas share the count in Redis.** If Redis goes down, each one goes on from
+  the last total it saw. If it comes back empty, they put the total back.
+
+It is a limit, not an invoice: it does not know about discounts or cached prompts,
+and counts those at the full price.
+
 ### Caches, and collapses duplicates
 
 Off by default. `GATEWAY_CACHE_TTL` turns it on, and hits come back with
@@ -230,6 +263,9 @@ stored anything yet.
 | `llmgw_request_duration_seconds` | end-to-end latency |
 | `llmgw_stream_first_token_seconds` | the wait a user actually feels on a streamed answer |
 | `llmgw_tokens_total` | tokens in and out, the basis for cost per provider |
+| `llmgw_cost_usd_total` | dollars, by team and model |
+| `llmgw_budget_spent_usd` / `_limit_usd` | how close each team is to its budget |
+| `llmgw_policy_refusals_total` | requests that the policy stopped, by team and reason |
 | `llmgw_upstream_errors_total` | which vendor is failing, and with what status |
 | `llmgw_circuit_state` | which providers are out of rotation right now |
 | `llmgw_rate_limited_total` | refusals by the limiter |
@@ -270,7 +306,7 @@ them all with comments.
 | `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | vendor default | point at a compatible endpoint |
 | `GATEWAY_REQUEST_TIMEOUT` | `60s` | budget for one non-streaming answer |
 | `GATEWAY_RATE_LIMIT_RPS` / `_BURST` | `10` / `20` | per caller; `0` disables |
-| `GATEWAY_REDIS_URL` | none | shared bucket and cache |
+| `GATEWAY_REDIS_URL` | none | shared bucket, cache and budgets |
 | `GATEWAY_CACHE_TTL` | `0` | `0` disables caching |
 | `GATEWAY_CACHE_SCOPE` | `shared` | or `caller` for private entries |
 | `GATEWAY_STREAM_IDLE_TIMEOUT` | `60s` | silence tolerated, resets per chunk |
@@ -351,6 +387,7 @@ cmd/gateway         entrypoint: config, wiring, graceful shutdown
 cmd/fakeupstream    offline stand-in for both vendor APIs, SSE included
 internal/auth       gateway API keys, stored as digests
 internal/policy     what each team may do
+internal/budget     what each team has spent, in-process or in Redis
 internal/ratelimit  token bucket, in-process and Redis-backed
 internal/cache      response cache, in-process and Redis-backed
 internal/metrics    Prometheus collectors

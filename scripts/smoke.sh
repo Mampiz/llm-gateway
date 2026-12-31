@@ -279,10 +279,13 @@ cat > "$POLICY" <<'YAML'
 teams:
   payments: {keys: [alice], models: ["mock-*"]}
   research: {keys: [bob], models: ["*"]}
+  intern: {keys: [carol], models: ["*"], budget: {usd: 1, per: day}}
+prices:
+  "gpt-*": {input: 50000, output: 50000} # 0.65 USD for the 13 tokens of the fake
 YAML
 GATEWAY_ADDR=":${TM_PORT}" \
 GATEWAY_LOG_LEVEL=error \
-GATEWAY_API_KEYS="alice:gw_alicesmokekey,bob:gw_bobsmokekey" \
+GATEWAY_API_KEYS="alice:gw_alicesmokekey,bob:gw_bobsmokekey,carol:gw_carolsmokekey" \
 GATEWAY_POLICY_FILE="$POLICY" \
 OPENAI_API_KEY=sk-smoke \
 OPENAI_BASE_URL="http://127.0.0.1:${FAKE_PORT}/v1" \
@@ -297,6 +300,14 @@ check "a model of the team -> 200"      200 "${ALICE[@]}" -d "$MOCK_REQ" "${TM}/
 check "a model of another team -> 403"  403 "${ALICE[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
 check "the other team -> 200"           200 "${BOB[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
 contains "the refusal is counted" 'llmgw_policy_refusals_total{reason="model",team="payments"} 1' "${TM}/metrics"
+CAROL=(-H "Authorization: Bearer gw_carolsmokekey" -H "Content-Type: application/json")
+GPT_STREAM='{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"hi"}]}'
+check "a model without a price -> 403"  403 "${CAROL[@]}" -d "$MOCK_REQ" "${TM}/v1/chat/completions"
+check "within the budget -> 200"        200 "${CAROL[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
+absent "a stream hides the token count" '"usage"' "${CAROL[@]}" -d "$GPT_STREAM" "${TM}/v1/chat/completions"
+check "past the budget -> 429"          429 "${CAROL[@]}" -d "$GPT_REQ" "${TM}/v1/chat/completions"
+contains "the cost, streamed or not" 'llmgw_budget_spent_usd{team="intern"} 1.3' "${TM}/metrics"
+contains "the cost by model" 'llmgw_cost_usd_total{model="gpt-4o-mini",team="intern"} 1.3' "${TM}/metrics"
 kill "$TM_PID" 2>/dev/null; wait "$TM_PID" 2>/dev/null
 rm -f "$POLICY"
 

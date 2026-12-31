@@ -10,12 +10,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Mampiz/llm-gateway/internal/budget"
 )
 
 // Team is a group of API keys with the same rights.
@@ -28,6 +31,30 @@ type Team struct {
 
 	// Models are the models it may use, as shell patterns: claude-*.
 	Models []string `yaml:"models"`
+
+	// Budget is what it may spend. Nil means that nobody set a limit.
+	Budget *Budget `yaml:"budget"`
+}
+
+// Budget is a limit on what a team spends in each period.
+type Budget struct {
+	USD float64       `yaml:"usd"`
+	Per budget.Period `yaml:"per"`
+}
+
+// Limit returns the budget as an amount.
+func (b *Budget) Limit() budget.Amount { return budget.Dollars(b.USD) }
+
+// Price is what a model costs, in dollars per million tokens. They are pointers
+// to tell a model that is free from a price that somebody forgot.
+type Price struct {
+	Input  *float64 `yaml:"input"`
+	Output *float64 `yaml:"output"`
+}
+
+// Cost returns the cost of a request.
+func (p Price) Cost(prompt, completion int) budget.Amount {
+	return budget.Dollars((float64(prompt)**p.Input + float64(completion)**p.Output) / 1e6)
 }
 
 // Allows reports whether the team may use a model.
@@ -43,6 +70,9 @@ func (t *Team) Allows(model string) bool {
 type Policy struct {
 	Teams map[string]*Team `yaml:"teams"`
 
+	// Prices are by model, as shell patterns.
+	Prices map[string]Price `yaml:"prices"`
+
 	byKey map[string]*Team
 }
 
@@ -50,6 +80,32 @@ type Policy struct {
 func (p *Policy) TeamOf(key string) (*Team, bool) {
 	t, ok := p.byKey[key]
 	return t, ok
+}
+
+// HasBudgets reports whether any team has one.
+func (p *Policy) HasBudgets() bool {
+	for _, team := range p.Teams {
+		if team.Budget != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// PriceOf returns the price of a model. The longest pattern wins, so that an
+// exact name goes before a family of models.
+func (p *Policy) PriceOf(model string) (Price, bool) {
+	best, found := "", false
+	for pattern := range p.Prices {
+		ok, _ := path.Match(pattern, model)
+		if !ok {
+			continue
+		}
+		if !found || len(pattern) > len(best) || len(pattern) == len(best) && pattern < best {
+			best, found = pattern, true
+		}
+	}
+	return p.Prices[best], found
 }
 
 // Load reads a policy file. keys are the names of the API keys that the
@@ -94,6 +150,17 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 				problems = append(problems, fmt.Errorf("team %q: %q is not a valid pattern", name, pattern))
 			}
 		}
+		if b := team.Budget; b != nil {
+			if !(b.USD > 0) || math.IsInf(b.USD, 1) {
+				problems = append(problems, fmt.Errorf("team %q: a budget needs more than 0 usd", name))
+			}
+			if !b.Per.Valid() {
+				problems = append(problems, fmt.Errorf("team %q: a budget is per day or per month, not %q", name, b.Per))
+			}
+			if len(p.Prices) == 0 {
+				problems = append(problems, fmt.Errorf("team %q has a budget, and there are no prices to count it with", name))
+			}
+		}
 		for _, key := range team.Keys {
 			if other, taken := p.byKey[key]; taken {
 				problems = append(problems, fmt.Errorf("key %q is in the teams %q and %q", key, other.Name, name))
@@ -102,6 +169,17 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 				problems = append(problems, fmt.Errorf("team %q has the key %q, which does not exist", name, key))
 			}
 			p.byKey[key] = team
+		}
+	}
+	for pattern, price := range p.Prices {
+		if _, err := path.Match(pattern, ""); err != nil {
+			problems = append(problems, fmt.Errorf("prices: %q is not a valid pattern", pattern))
+		}
+		for _, usd := range []*float64{price.Input, price.Output} {
+			if usd == nil || !(*usd >= 0) || math.IsInf(*usd, 1) {
+				problems = append(problems, fmt.Errorf("prices: %q needs an input and an output price", pattern))
+				break
+			}
 		}
 	}
 	for i, key := range keys {
