@@ -26,4 +26,8 @@ data:
   GATEWAY_BREAKER_THRESHOLD: {{ .Values.config.breaker.threshold | quote }}
   GATEWAY_BREAKER_COOLDOWN: {{ .Values.config.breaker.cooldown | quote }}
 
+  {{- if .Values.policy }}
+  GATEWAY_POLICY_FILE: /etc/llm-gateway/policy.yaml
+  {{- end }}
+
   GATEWAY_REDIS_URL: {{ include "llm-gateway.redisURL" . | quote }}

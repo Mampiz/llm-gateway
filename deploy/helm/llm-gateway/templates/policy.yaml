@@ -1,0 +1,11 @@
+{{- if .Values.policy }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "llm-gateway.fullname" . }}-policy
+  labels:
+    {{- include "llm-gateway.labels" . | nindent 4 }}
+data:
+  policy.yaml: |
+    {{- toYaml .Values.policy | nindent 4 }}
+{{- end }}

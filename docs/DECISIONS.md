@@ -270,6 +270,29 @@ Also fixed while reading: unusable zero durations accepted silently, response
 bodies closed without draining (so connections could not be reused), and a
 plain mutex on the metrics hot path.
 
+### Teams and allowed models
+
+New `internal/policy` package. A YAML file groups the keys into teams and lists
+the models of each one.
+
+**Decisions**
+
+- **A file, not an admin API.** A file in Git already has review, history and a
+  way back. An API would need its own users, its own storage and its own audit.
+- **The secrets stay out of it.** The file names the keys, and
+  `GATEWAY_API_KEYS` holds them. Whoever reviews a permission does not need to
+  see a credential.
+- **Every doubt is an error at startup.** A key without a team, a key in two
+  teams, a key that does not exist, an unknown field: each one would otherwise
+  be a permission that nobody meant.
+- **The rule follows the request into the fallback.** Checking only the model
+  that was asked for would let an outage hand a team a model it may not use.
+- **Teams do not share the cache**, even with the shared scope. The answer to a
+  request may come from a fallback, so an entry written for one team can hold
+  the answer of a model that another may not use.
+- **The refusals have the team as a label.** Teams come from the file, so their
+  number is known, unlike the callers of the rate limiter.
+
 ## Discarded ideas
 
 - **Semantic caching.** Listed as a bonus in the original plan. Needs an

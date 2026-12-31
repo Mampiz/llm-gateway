@@ -14,6 +14,13 @@ Notable changes to llm-gateway. Format follows
 - `provider_content` in an assistant message with tool calls from Anthropic. Send
   the message back as it came and the model keeps its reasoning between calls.
 - `Cache-Control: no-store` in a request gets an answer that is not from the cache.
+- Teams. `GATEWAY_POLICY_FILE` says which keys belong to a team and which models it
+  may use, and the chart takes the same rules in `policy`.
+
+### Fixed
+
+- A key in `GATEWAY_API_KEYS` without a name appeared whole in the startup error,
+  and so in the log. The errors now give its position.
 
 ## [1.0.2] 2026-12-30
 

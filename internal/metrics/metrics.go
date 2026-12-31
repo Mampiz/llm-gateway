@@ -38,6 +38,7 @@ type Metrics struct {
 	tokens     *prometheus.CounterVec
 	upstream   *prometheus.CounterVec
 	rateLimit  prometheus.Counter
+	refused    *prometheus.CounterVec
 	circuits   *prometheus.GaugeVec
 	inFlight   prometheus.Gauge
 
@@ -90,6 +91,12 @@ func New(reg prometheus.Registerer) *Metrics {
 			// unbounded, attacker-controlled dimension into the metric.
 		}),
 
+		refused: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llmgw_policy_refusals_total",
+			Help: "Requests refused by the policy of a team, by reason.",
+			// Teams come from a file, not from the caller, so they are few.
+		}, []string{"team", "reason"}),
+
 		circuits: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "llmgw_circuit_state",
 			Help: "Circuit breaker state per provider: 0 closed, 1 open, 2 half-open.",
@@ -103,7 +110,7 @@ func New(reg prometheus.Registerer) *Metrics {
 
 	reg.MustRegister(
 		m.requests, m.duration, m.firstToken, m.tokens,
-		m.upstream, m.rateLimit, m.circuits, m.inFlight,
+		m.upstream, m.rateLimit, m.refused, m.circuits, m.inFlight,
 	)
 	return m
 }
@@ -205,6 +212,9 @@ func (m *Metrics) UpstreamError(provider string, status int) {
 
 // RateLimited records a refusal by the limiter.
 func (m *Metrics) RateLimited() { m.rateLimit.Inc() }
+
+// Refused records a request that the policy of a team does not allow.
+func (m *Metrics) Refused(team, reason string) { m.refused.WithLabelValues(team, reason).Inc() }
 
 // CircuitStates publishes the state of every known circuit.
 func (m *Metrics) CircuitStates(states map[string]string) {

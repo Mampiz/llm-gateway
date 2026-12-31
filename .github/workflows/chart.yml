@@ -51,6 +51,7 @@ jobs:
             --set autoscaling.enabled=true \
             --set serviceMonitor.enabled=true \
             --set redis.url=redis://external:6379/0 \
+            --set-json 'policy={"teams":{"ci":{"keys":["ci"],"models":["*"]}}}' \
             | kubeconform -strict -summary -ignore-missing-schemas
 
       - name: No selector matches another component

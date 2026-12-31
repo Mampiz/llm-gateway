@@ -19,6 +19,16 @@ that already holds `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and
 `GATEWAY_API_KEYS`; putting them in `values.yaml` means putting them wherever
 that file ends up.
 
+`policy` takes the rules of each team, in the same shape as the policy file:
+
+```yaml
+policy:
+  teams:
+    payments:
+      keys: [alice, ci]
+      models: ["claude-*", gpt-4o-mini]
+```
+
 ```bash
 make chart
 ```

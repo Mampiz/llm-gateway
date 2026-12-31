@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -25,6 +26,9 @@ type Key struct {
 	// Name identifies the caller in logs, metrics and rate limit buckets. It
 	// is not a secret.
 	Name string
+
+	// position is the place of the key in the configuration, from 1.
+	position int
 }
 
 // Store resolves a presented secret to the caller it belongs to.
@@ -43,6 +47,7 @@ type Store interface {
 // the process state cannot leak a usable credential.
 type StaticStore struct {
 	byDigest map[[32]byte]Key
+	names    []string
 }
 
 var _ Store = (*StaticStore)(nil)
@@ -59,10 +64,14 @@ var ErrNoKeys = errors.New("no API keys configured")
 // Names need not be unique-looking to a human, but duplicated secrets are
 // rejected: two callers sharing one credential makes rate limits and audit
 // trails meaningless.
+//
+// The errors say which entry is wrong by its position and never quote it. The
+// usual mistake is to forget the name or to swap it with the secret, and then
+// what they would quote is the secret, in the log.
 func NewStaticStore(spec string) (*StaticStore, error) {
 	s := &StaticStore{byDigest: make(map[[32]byte]Key)}
 
-	for _, entry := range strings.Split(spec, ",") {
+	for i, entry := range strings.Split(spec, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
@@ -71,14 +80,15 @@ func NewStaticStore(spec string) (*StaticStore, error) {
 		name, secret, ok := strings.Cut(entry, ":")
 		name, secret = strings.TrimSpace(name), strings.TrimSpace(secret)
 		if !ok || name == "" || secret == "" {
-			return nil, fmt.Errorf("malformed key entry %q: want name:secret", entry)
+			return nil, fmt.Errorf("key number %d is malformed: want name:secret", i+1)
 		}
 
 		digest := sha256.Sum256([]byte(secret))
 		if existing, taken := s.byDigest[digest]; taken {
-			return nil, fmt.Errorf("keys %q and %q share the same secret", existing.Name, name)
+			return nil, fmt.Errorf("keys number %d and %d share the same secret", existing.position, i+1)
 		}
-		s.byDigest[digest] = Key{Name: name}
+		s.byDigest[digest] = Key{Name: name, position: i + 1}
+		s.names = append(s.names, name)
 	}
 
 	if len(s.byDigest) == 0 {
@@ -101,6 +111,9 @@ func (s *StaticStore) Lookup(secret string) (Key, bool) {
 	}
 	return Key{}, false
 }
+
+// Names returns the name of every key, in the order in which they were given.
+func (s *StaticStore) Names() []string { return slices.Clone(s.names) }
 
 // Len implements Store.
 func (s *StaticStore) Len() int { return len(s.byDigest) }
