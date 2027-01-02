@@ -28,7 +28,7 @@ type Record struct {
 	Stream bool   `json:"stream,omitempty"`
 
 	// Refused says why the gateway did not let the request through: key, rate,
-	// model, price or budget.
+	// model, price, budget, server, method or tool.
 	Refused string `json:"refused,omitempty"`
 	Status  int    `json:"status"`
 	// Outcome is how the answer ended. A stream has the status 200 from its first
@@ -39,6 +39,12 @@ type Record struct {
 	Provider    string   `json:"provider,omitempty"`
 	ServedModel string   `json:"served_model,omitempty"` // the one that answered
 	Tools       []string `json:"tools,omitempty"`        // the ones that the model asked to run
+
+	// What a client asked of an MCP server. Tool is the one that it wanted to run,
+	// and Tools above are the ones that a model wanted.
+	MCPServer string `json:"mcp_server,omitempty"`
+	MCPMethod string `json:"mcp_method,omitempty"`
+	Tool      string `json:"tool,omitempty"`
 
 	PromptTokens     int `json:"prompt_tokens,omitempty"`
 	CompletionTokens int `json:"completion_tokens,omitempty"`

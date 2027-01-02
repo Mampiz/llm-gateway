@@ -115,3 +115,45 @@ func TestParse_Refuses(t *testing.T) {
 		})
 	}
 }
+
+func TestTools(t *testing.T) {
+	t.Setenv("SHOP_TOKEN", "abc")
+	const head = "teams: {a: {keys: [alice], tools: "
+	p, err := parse([]byte(head+`["shop/get_*", "d*/search"]}}
+mcp: {shop: {url: "http://shop/mcp", token_env: SHOP_TOKEN}, docs: {url: "https://docs/mcp"}}`), []string{"alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, _ := p.TeamOf("alice")
+	for tool, want := range map[string]bool{
+		"shop/get_order": true, "shop/refund": false, "docs/search": true, "docs/get_x": false, "other/get_x": false,
+		"shop/": false, "shop/get_a/b": true,
+	} {
+		server, name, _ := strings.Cut(tool, "/")
+		if got := team.AllowsTool(server, name); got != want {
+			t.Errorf("AllowsTool(%q) = %v", tool, got)
+		}
+	}
+	if !team.AllowsServer("shop") || team.AllowsServer("other") || p.MCP["shop"].Token != "abc" || p.MCP["docs"].Token != "" {
+		t.Errorf("%+v", p.MCP)
+	}
+
+	for _, tc := range [][2]string{
+		{`["shop"]}}`, "server/tool"},
+		{`["shop/"]}}`, "server/tool"},
+		{`["shop/get"]}}`, "no server with that name"},
+		{`["s/x"]}}` + "\nmcp: {s: {}}", "needs an url"},
+		{`["s/x"]}}` + "\nmcp: {s: }", "no url"},
+		{`["s/x"]}}` + "\nmcp: {s: {url: \"ftp://x\"}}", "needs an url"},
+		{`["s/x"]}}` + "\nmcp: {s: {url: \"http://u:hunter2@x\"}}", "token_env"},
+		{`["s/x"]}}` + "\nmcp: {s: {url: \"http://x\", token_env: NOT_THERE}}", "NOT_THERE is empty"},
+		{`["*/x"]}}` + "\nmcp: {\"a/b\": {url: \"http://x\"}}", "letters"},
+		{`[]}}`, "no models and no tools"},
+	} {
+		rules, want := tc[0], tc[1]
+		_, err := parse([]byte(head+rules), []string{"alice"})
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: %v", rules, err)
+		}
+	}
+}

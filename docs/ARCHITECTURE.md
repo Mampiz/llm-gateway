@@ -58,6 +58,7 @@ flowchart TD
     AZ[internal/provider/azure] --> OA
     MK[internal/provider/mock] --> S
     SR[internal/server] --> S
+    SR --> MC[internal/mcp]
 
     style S fill:#e1efed,stroke:#0b6e67
 ```

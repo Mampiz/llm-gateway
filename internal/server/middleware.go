@@ -17,6 +17,7 @@ type ctxKey string
 const (
 	requestIDKey ctxKey = "request_id"
 	callerKey    ctxKey = "caller"
+	authKey      ctxKey = "key"
 )
 
 // CallerFrom returns the authenticated caller's name, or "" when the request
@@ -184,7 +185,8 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		r = r.WithContext(context.WithValue(r.Context(), callerKey, key.Name))
+		ctx := context.WithValue(r.Context(), callerKey, key.Name)
+		r = r.WithContext(context.WithValue(ctx, authKey, key))
 		auditOf(r).Caller = key.Name
 		if team := s.teamOf(r); team != nil {
 			auditOf(r).Team = team.Name

@@ -116,3 +116,24 @@ func TestNewStaticStore_NeverQuotesASecret(t *testing.T) {
 		}
 	}
 }
+
+func TestSeal(t *testing.T) {
+	store, err := NewStaticStore("alice:gw_one,bob:gw_two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, _ := store.Lookup("gw_one")
+	bob, _ := store.Lookup("gw_two")
+	sealed := alice.Seal("shop", "a.b")
+	if value, ok := alice.Open("shop", sealed); !ok || value != "a.b" {
+		t.Errorf("%q %v", value, ok)
+	}
+	_, other := bob.Open("shop", sealed)
+	_, place := alice.Open("bank", sealed)
+	_, changed := alice.Open("shop", "x"+sealed)
+	_, bare := alice.Open("shop", "a")
+	_, empty := alice.Open("shop", "")
+	if other || place || changed || bare || empty {
+		t.Error("a value opens where it should not", other, place, changed, bare, empty)
+	}
+}

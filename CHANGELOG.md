@@ -25,6 +25,8 @@ Notable changes to llm-gateway. Format follows
 - Audit log. `GATEWAY_AUDIT_LOG` writes one JSON line per request with the caller, the
   team, the models, the tools, the tokens, the cost and the reason of a refusal, and
   never the content.
+- Tools of MCP servers. `/mcp/SERVER` passes the calls of an agent to a server of the
+  Model Context Protocol, and `tools` in the policy says which ones a team may use.
 - Azure OpenAI. `azure/NAME` is a deployment of the resource in
   `AZURE_OPENAI_ENDPOINT`, with a key or, in AKS, with the identity of the pod.
 

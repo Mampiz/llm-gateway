@@ -406,6 +406,34 @@ New `internal/provider/azure` package, on top of the client of `openai`.
 - Written from the documentation of Microsoft, which gives two audiences for the token.
   The default is the one in the pages of the v1 API. It has not met a real resource yet.
 
+### Tools of MCP servers
+
+New `internal/mcp` package and one route, `/mcp/{server}`.
+
+**Decisions**
+
+- **A message is written again and never copied.** Two JSON readers can disagree about a field that is there twice, or
+  that is in capitals. Then the gateway would check one tool and the server would run another. A fuzz test looks for a
+  message with two readings.
+- **The body decides, and the headers have to agree.** The protocol repeats the method and the tool in headers so that a
+  proxy does not need to read the body. Trusting them would let a caller write anything there.
+- **A list of what passes, not of what does not.** A method that the gateway does not know, such as `resources/read`,
+  could reach data that no rule speaks about.
+- **A tool that is not allowed gets an error of the protocol, with the status 200.** The agent reads it and can go on.
+  After a 403 many clients take the whole server for lost.
+- **The list is filtered, and the call is checked too.** Hiding a tool saves tokens and temptations. It is not a control.
+- **Sessions are sealed with the key of the client** instead of kept in a table. Every replica can check them, and a
+  session id that leaks, or that a server gives twice, is of no use to another key. A new key ends the sessions.
+- **`cacheScope` becomes `private`.** A server may say that its list is the same for everybody, and after the filter it
+  is not.
+- **No redirects.** One would take the token of the gateway to wherever the server says.
+
+**What it costs**
+
+- The gateway reads every message, so it is not a plain proxy and has to learn what the protocol changes.
+- Each step of a client is a request for the rate limiter, and the official client makes three to call
+  one tool, or six with a server of an older version.
+
 ## Discarded ideas
 
 - **Semantic caching.** Listed as a bonus in the original plan. Needs an

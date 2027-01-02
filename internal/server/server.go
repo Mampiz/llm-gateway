@@ -74,6 +74,9 @@ type Server struct {
 	streamIdle      time.Duration
 	streamHeartbeat time.Duration
 
+	// mcp talks to the MCP servers.
+	mcp *http.Client
+
 	// draining is closed when the process is shutting down. Streamed answers
 	// can outlive any sensible grace period, so they are told to wind up
 	// rather than cut mid-frame when the deadline passes.
@@ -102,6 +105,7 @@ func New(reg *provider.Registry, logger *slog.Logger, requestTimeout time.Durati
 		version:           version,
 		metrics:           metrics.New(prometheus.NewRegistry()),
 		draining:          make(chan struct{}),
+		mcp:               newMCPClient(),
 		streamIdle:        60 * time.Second,
 		streamHeartbeat:   15 * time.Second,
 		streamMaxDuration: 10 * time.Minute,
@@ -217,6 +221,10 @@ func (s *Server) Handler() http.Handler {
 	// rather than an address.
 	mux.Handle("POST /v1/chat/completions",
 		s.audited(s.requireAuth(s.rateLimit(http.HandlerFunc(s.handleChatCompletions)))))
+
+	// Every method, so that an older client that tries GET learns that there is
+	// nothing to hear there.
+	mux.Handle("/mcp/{server}", s.audited(s.requireAuth(s.rateLimit(http.HandlerFunc(s.handleMCP)))))
 
 	return chain(mux,
 		recoverer(s.logger), // outermost: catches panics from everything below

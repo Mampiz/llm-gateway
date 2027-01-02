@@ -255,7 +255,7 @@ func (s *Server) streamChatCompletions(w http.ResponseWriter, r *http.Request, r
 			// an explanation.
 			outcome := "cancelled"
 			if errors.Is(streamCtx.Err(), context.DeadlineExceeded) {
-				outcome = "timeout"
+				outcome = outcomeTimeout
 				writeSSEError(w, rc, streamCtx.Err())
 			}
 			s.finished(r, served, req.Model, outcome, true, started)
