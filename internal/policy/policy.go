@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -32,6 +34,10 @@ type Team struct {
 	// Models are the models it may use, where * stands for
 	// any text: claude-*.
 	Models []string `yaml:"models"`
+
+	// Tools are the tools of MCP servers that it may use, as server/tool, with
+	// the same *: github/get_*. None means none.
+	Tools []string `yaml:"tools"`
 
 	// Budget is what it may spend. Nil means that nobody set a limit.
 	Budget *Budget `yaml:"budget"`
@@ -100,7 +106,38 @@ type Policy struct {
 	// Prices are by model, with the same patterns.
 	Prices map[string]Price `yaml:"prices"`
 
+	// MCP are the servers that have the tools, by the name that the clients use.
+	MCP map[string]*MCPServer `yaml:"mcp"`
+
 	byKey map[string]*Team
+}
+
+// MCPServer is a server of the Model Context Protocol.
+type MCPServer struct {
+	URL string `yaml:"url"`
+
+	// TokenEnv is the environment variable with the token of the gateway for
+	// this server. The file never holds a secret.
+	TokenEnv string `yaml:"token_env"`
+
+	// Token is what the variable has. Load reads it.
+	Token string `yaml:"-"`
+}
+
+// AllowsTool reports whether the team may use a tool of a server.
+func (t *Team) AllowsTool(server, tool string) bool {
+	return slices.ContainsFunc(t.Tools, func(pattern string) bool {
+		s, name, _ := strings.Cut(pattern, "/")
+		return matches(s, server) && matches(name, tool)
+	})
+}
+
+// AllowsServer reports whether the team may use any tool of a server.
+func (t *Team) AllowsServer(server string) bool {
+	return slices.ContainsFunc(t.Tools, func(pattern string) bool {
+		s, _, _ := strings.Cut(pattern, "/")
+		return matches(s, server)
+	})
 }
 
 // TeamOf returns the team of an API key.
@@ -117,6 +154,48 @@ func (p *Policy) HasBudgets() bool {
 		}
 	}
 	return false
+}
+
+// checkTool finds what is wrong in a rule about tools. One for a server that does
+// not exist would look like a permission and never be one.
+func (p *Policy) checkTool(team, pattern string) []error {
+	server, tool, ok := strings.Cut(pattern, "/")
+	if !ok || server == "" || tool == "" {
+		return []error{fmt.Errorf("team %q: a tool is server/tool, not %q", team, pattern)}
+	}
+	for name := range p.MCP {
+		if matches(server, name) {
+			return nil
+		}
+	}
+	return []error{fmt.Errorf("team %q has the tool %q, and there is no server with that name in mcp", team, pattern)}
+}
+
+// serverName is what fits in a path without an escape, and in a pattern without
+// a doubt.
+var serverName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
+func (s *MCPServer) load(name string) error {
+	if !serverName.MatchString(name) {
+		return errors.New("the name can only have letters, digits, - and _")
+	}
+	if s == nil {
+		return errors.New("it has no url")
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("it needs an url that starts with http:// or https://")
+	}
+	if u.User != nil {
+		// Without quoting it: errors go to the log.
+		return errors.New("the url has a password, use token_env")
+	}
+	if s.TokenEnv != "" {
+		if s.Token = os.Getenv(s.TokenEnv); s.Token == "" {
+			return fmt.Errorf("the variable %s is empty", s.TokenEnv)
+		}
+	}
+	return nil
 }
 
 // PriceOf returns the price of a model. The longest pattern wins, so that an
@@ -168,8 +247,11 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 			continue
 		}
 		team.Name = name
-		if len(team.Models) == 0 {
-			problems = append(problems, fmt.Errorf("team %q has no models", name))
+		if len(team.Models) == 0 && len(team.Tools) == 0 {
+			problems = append(problems, fmt.Errorf("team %q has no models and no tools", name))
+		}
+		for _, pattern := range team.Tools {
+			problems = append(problems, p.checkTool(name, pattern)...)
 		}
 		for _, pattern := range team.Models {
 			if pattern == "" {
@@ -200,6 +282,11 @@ func parse(raw []byte, keys []string) (*Policy, error) {
 				problems = append(problems, fmt.Errorf("team %q has the key %q, which does not exist", name, key))
 			}
 			p.byKey[key] = team
+		}
+	}
+	for name, server := range p.MCP {
+		if err := server.load(name); err != nil {
+			problems = append(problems, fmt.Errorf("mcp: %q: %w", name, err))
 		}
 	}
 	for pattern, price := range p.Prices {

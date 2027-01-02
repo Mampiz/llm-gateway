@@ -118,6 +118,18 @@ things change with more than one:
 - **Circuits stay per instance.** A provider failing for one replica does not
   take it away from the others, which is intentional.
 
+## MCP servers
+
+```bash
+# Which tools were refused, and to whom
+jq -r 'select(.refused == "tool") | [.caller, .mcp_server, .tool] | @tsv' audit.log | sort | uniq -c
+```
+
+- **The client says that the server failed.** The reason is in the log of the gateway, next to `an MCP server failed`. It
+  is not in the answer because it can have an internal address. A `401` there means that the token in `token_env` is wrong.
+- **The client says 404.** Either the server is not in `mcp`, or the team has no tool of it, or the session ended.
+- **An agent gets 429.** Calling one tool takes three requests, or six with an older server. Raise `GATEWAY_RATE_LIMIT_BURST`.
+
 ## Audit log
 
 One JSON line per request. Some questions it answers, from a file:

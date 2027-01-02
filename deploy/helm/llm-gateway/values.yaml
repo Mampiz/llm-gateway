@@ -69,6 +69,9 @@ config:
 #         models: ["claude-*", gpt-4o-mini]
 #         budget: {usd: 200, per: month}
 #         mask: [email, iban, card, dni] # hidden from the vendors
+#         tools: ["shop/get_*"] # of the servers in mcp
+#     mcp: # token_env is a variable, so put it in your existingSecret
+#       shop: {url: "http://shop-mcp.shop.svc/mcp", token_env: SHOP_MCP_TOKEN}
 #     prices: # USD per million tokens, for the teams with a budget
 #       claude-opus-5-6: {input: 4, output: 20}
 policy: {}

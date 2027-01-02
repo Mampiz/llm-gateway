@@ -7,6 +7,7 @@
 package auth
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -29,6 +30,32 @@ type Key struct {
 
 	// position is the place of the key in the configuration, from 1.
 	position int
+
+	// digest is the one of its secret, and the key that seals with.
+	digest [32]byte
+}
+
+// Seal marks a value so that only this key can use it. Nothing is stored: the
+// mark comes from the secret, so every instance of the gateway knows it, and a
+// new secret ends the old values.
+func (k Key) Seal(about, value string) string {
+	return value + "." + k.mark(about, value)
+}
+
+// Open returns a value that this key sealed for the same thing.
+func (k Key) Open(about, sealed string) (string, bool) {
+	i := strings.LastIndexByte(sealed, '.')
+	if i < 0 {
+		return "", false
+	}
+	value := sealed[:i]
+	return value, hmac.Equal([]byte(sealed[i+1:]), []byte(k.mark(about, value)))
+}
+
+func (k Key) mark(about, value string) string {
+	h := hmac.New(sha256.New, k.digest[:])
+	_, _ = fmt.Fprintf(h, "%q %q", about, value)
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 // Store resolves a presented secret to the caller it belongs to.
@@ -87,7 +114,7 @@ func NewStaticStore(spec string) (*StaticStore, error) {
 		if existing, taken := s.byDigest[digest]; taken {
 			return nil, fmt.Errorf("keys number %d and %d share the same secret", existing.position, i+1)
 		}
-		s.byDigest[digest] = Key{Name: name, position: i + 1}
+		s.byDigest[digest] = Key{Name: name, position: i + 1, digest: digest}
 		s.names = append(s.names, name)
 	}
 

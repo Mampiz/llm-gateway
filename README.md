@@ -146,6 +146,41 @@ vendor answers. Send the assistant message back as it came: with Claude it bring
 a `provider_content` field with the model's signed reasoning, which it needs to
 carry on after a tool result.
 
+### Decides which tools an agent may use
+
+Agents reach their tools through servers of the [Model Context Protocol](https://modelcontextprotocol.io).
+Point them at the gateway, and the same file that says which models a team may use says which tools:
+
+```yaml
+teams:
+  support:
+    keys: [dora]
+    models: ["claude-*"]
+    tools: ["shop/get_*", "docs/search"] # server/tool
+
+mcp:
+  shop: {url: "http://shop-mcp.shop.svc/mcp", token_env: SHOP_MCP_TOKEN}
+  docs: {url: "https://docs.example.com/mcp"}
+```
+
+The address for the agent is `https://gateway.example.com/mcp/shop`, with its usual key.
+
+| The agent asks for | It gets |
+|---|---|
+| the list of tools | `get_order`, and not `refund` |
+| `get_order` | the answer of the server |
+| `refund`, because a web page told it to | `team "support" may not use the tool "refund"`, and the server never knows |
+
+- **The agent never has the token of the server.** The gateway adds it, and the key of the agent stays in the gateway.
+- **What is checked is what runs.** A message with two names for the tool, or with a header that says another one, does
+  not get through with one and run the other.
+- **A session is only good for the key that started it.**
+- **The audit log has every call**, with the name of the tool and without its arguments.
+
+It works with the version 2026-07-28 of the protocol, which has no sessions, and with the ones before it that use
+Streamable HTTP. It only passes tools: no resources, prompts or subscriptions, and it does not mask personal data in the
+arguments. It decides by the name of the tool, so it does not stop a bad use of a tool that is allowed.
+
 ### Fails over when a provider does not
 
 ```bash
@@ -305,7 +340,7 @@ the refused ones too:
 
 It answers who used which model, what it cost, which tools the model asked for, and
 who was refused and why. It never has the content of a conversation, nor the
-arguments of a tool.
+arguments of a tool. A call to an MCP server has `mcp_server`, `mcp_method` and `tool`.
 
 ### Caches, and collapses duplicates
 
@@ -327,6 +362,7 @@ stored anything yet.
 | `llmgw_requests_total` | throughput and error rate, by provider, model, outcome and mode |
 | `llmgw_request_duration_seconds` | end-to-end latency |
 | `llmgw_stream_first_token_seconds` | the wait a user actually feels on a streamed answer |
+| `llmgw_mcp_request_duration_seconds` | latency and errors of each MCP server |
 | `llmgw_tokens_total` | tokens in and out, the basis for cost per provider |
 | `llmgw_cost_usd_total` | dollars, by team and model |
 | `llmgw_budget_spent_usd` / `_limit_usd` | how close each team is to its budget |
@@ -458,6 +494,7 @@ cmd/gateway         entrypoint: config, wiring, graceful shutdown
 cmd/fakeupstream    offline stand-in for both vendor APIs, SSE included
 internal/auth       gateway API keys, stored as digests
 internal/policy     what each team may do
+internal/mcp        reads the messages of MCP and filters the lists of tools
 internal/audit      one record per request, without its content
 internal/mask       hides personal data and puts it back
 internal/budget     what each team has spent, in-process or in Redis

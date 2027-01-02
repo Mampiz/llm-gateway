@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -18,6 +19,8 @@ import (
 // maxRequestBody caps how much JSON a client may send. Without it a single
 // caller can make the process allocate until it dies.
 const maxRequestBody = 1 << 20 // 1 MiB
+
+const outcomeTimeout = "timeout"
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -154,7 +157,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 func readBody(r *http.Request) ([]byte, error) {
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
-		return nil, errors.New("could not read request body: " + err.Error())
+		return nil, fmt.Errorf("could not read request body: %w", err)
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		return nil, errors.New("request body is empty")
@@ -233,7 +236,7 @@ func outcomeFor(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
-		return "timeout"
+		return outcomeTimeout
 	}
 
 	var pErr *provider.Error

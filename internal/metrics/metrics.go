@@ -43,6 +43,7 @@ type Metrics struct {
 	refused    *prometheus.CounterVec
 	cost       *prometheus.CounterVec
 	masked     *prometheus.CounterVec
+	mcp        *prometheus.HistogramVec
 	circuits   *prometheus.GaugeVec
 	inFlight   prometheus.Gauge
 
@@ -116,6 +117,14 @@ func New(reg prometheus.Registerer) *Metrics {
 			Help: "Personal data hidden from the vendors, by team and kind.",
 		}, []string{labelTeam, "kind"}),
 
+		mcp: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name: "llmgw_mcp_request_duration_seconds",
+			Help: "Time per request to an MCP server, by server, method and outcome.",
+			// The names of the tools are not here. They come from the caller and
+			// from the server, and the audit log has them.
+			Buckets: []float64{.01, .05, .1, .25, .5, 1, 2.5, 5, 10, 30, 60, 300},
+		}, []string{"server", "method", "outcome"}),
+
 		circuits: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "llmgw_circuit_state",
 			Help: "Circuit breaker state per provider: 0 closed, 1 open, 2 half-open.",
@@ -129,7 +138,7 @@ func New(reg prometheus.Registerer) *Metrics {
 
 	reg.MustRegister(
 		m.requests, m.duration, m.firstToken, m.tokens,
-		m.upstream, m.rateLimit, m.audit, m.refused, m.cost, m.masked, m.circuits, m.inFlight,
+		m.upstream, m.rateLimit, m.audit, m.refused, m.cost, m.masked, m.mcp, m.circuits, m.inFlight,
 	)
 	return m
 }
@@ -260,4 +269,10 @@ func (m *Metrics) CircuitStates(states map[string]string) {
 		}
 		m.circuits.WithLabelValues(name).Set(v)
 	}
+}
+
+// MCP records a request to an MCP server. The caller must only pass a server and
+// a method that the gateway knows.
+func (m *Metrics) MCP(server, method, outcome string, seconds float64) {
+	m.mcp.WithLabelValues(server, method, outcome).Observe(seconds)
 }
